@@ -20,8 +20,30 @@
 #         results/tr1/wp6_incr/95_direction_summary.csv
 # Usage:  Rscript revision_experiments/tr1/95_wp6_incr_summary.R
 
+#         --tag=_fixidx summarizes only the direction timing of the rerun after
+#         the descending-search index fix (96_direction_raw_fixidx.csv ->
+#         95_direction_summary_fixidx.csv) and leaves the 95_ab_* files alone.
+
 suppressPackageStartupMessages(library(here))
 DIR <- here::here("revision_experiments/results/tr1/wp6_incr")
+TAG <- sub("^--tag=", "", grep("^--tag=", commandArgs(trailingOnly = TRUE), value = TRUE))
+TAG <- if (length(TAG)) TAG else ""
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+cv <- function(x) if (length(x) > 1) stats::sd(x) / mean(x) else NA_real_
+fmt <- function(df) print(format(df, digits = 4), row.names = FALSE)
+if (nzchar(TAG)) {
+  dr <- read.csv(file.path(DIR, sprintf("96_direction_raw%s.csv", TAG)), stringsAsFactors = FALSE)
+  keys <- unique(dr[, c("method", "n", "d", "direction")])
+  dsum <- do.call(rbind, lapply(seq_len(nrow(keys)), function(i) {
+    k <- keys[i, ]
+    g <- dr[dr$method == k$method & dr$n == k$n & dr$d == k$d & dr$direction == k$direction, ]
+    data.frame(k, n_reps = nrow(g), median_time_s = stats::median(g$time_s),
+               cv_time = cv(g$time_s), median_mem_delta_mb = stats::median(g$mem_delta_mb))
+  }))
+  write.csv(dsum, file.path(DIR, sprintf("95_direction_summary%s.csv", TAG)), row.names = FALSE)
+  cat("== search direction\n"); fmt(dsum)
+  quit(save = "no")
+}
 
 ab <- read.csv(file.path(DIR, "94_ab_raw.csv"), stringsAsFactors = FALSE)
 ab <- ab[ab$impl == "new" & ab$part == "detector", ]

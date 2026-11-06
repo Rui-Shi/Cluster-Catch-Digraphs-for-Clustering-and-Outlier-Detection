@@ -131,7 +131,12 @@ nnccd.radi.ablate <- function(dx, quantile = "lower", method = c("ascend", "desc
 
           # rev(v)[m] = v[n - m + 1]; decreasing m by centre_shift moves the
           # underlying envelope index UP by centre_shift (see header note).
-          rev_sub <- (j + 2L) - centre_shift
+          # The centre-removed cloud has n - j points, so the entry is n - j,
+          # i.e. rev(...)[j + 1]: the index of the production search since
+          # ff343d6. Until 2026-11-05 this copy read [j + 2], the entry for one
+          # point fewer (the header note above describes that old offset); the
+          # published ablation rows of the descending variant used it.
+          rev_sub <- (j + 1L) - centre_shift
           lower.bound.ave <- rev(NN.envelop$average)[rev_sub]
           lower.bound.med <- rev(NN.envelop$median)[rev_sub]
 

@@ -42,6 +42,21 @@ OUT_CSV     <- file.path(RESDIR, "wp9_ablation.csv")
 SMOKE_CSV   <- file.path(SMOKE_DIR, "wp9_ablation_smoke.csv")
 SUMMARY_CSV <- file.path(RESDIR, "wp9_ablation_summary.csv")
 
+# Rerun after the descending-search index fix (ff343d6): --tag=_fixidx writes
+# wp9_ablation_fixidx.csv and wp9_ablation_summary_fixidx.csv, so the published
+# files stay as they are; --variants=direction_descend restricts --run to the
+# variants listed (comma-separated; default: all five).
+.args0 <- commandArgs(trailingOnly = TRUE)
+.named <- function(nm, default) {
+  h <- grep(paste0("^--", nm, "="), .args0, value = TRUE)
+  if (length(h)) sub(paste0("^--", nm, "="), "", h) else default
+}
+TAG <- .named("tag", "")
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+OUT_CSV     <- file.path(RESDIR, sprintf("wp9_ablation%s.csv", TAG))
+SUMMARY_CSV <- file.path(RESDIR, sprintf("wp9_ablation_summary%s.csv", TAG))
+RUN_VARIANTS <- .named("variants", NA_character_)
+
 MIN_CLS  <- 0.05     # S_min, CLAUDE.md's current constant (WP2c)
 LOW_NUM  <- 3         # SUN-MCCD's own default (SUN-MCCD.R)
 CELL_TIMEOUT <- 300   # per-cell hard cap (s)
@@ -180,7 +195,9 @@ do_run <- function(n_reps = 100L, budget = 480) {
   t_start <- Sys.time()
   for (i in seq_len(nrow(WP9_SETTINGS))) {
     s <- WP9_SETTINGS[i, ]
-    for (vid in names(WP9_VARIANTS)) {
+    run_vids <- if (is.na(RUN_VARIANTS)) names(WP9_VARIANTS) else strsplit(RUN_VARIANTS, ",")[[1]]
+    stopifnot(all(run_vids %in% names(WP9_VARIANTS)))
+    for (vid in run_vids) {
       for (rr in seq_len(n_reps)) {
         keys <- c(setting_id = s$setting_id, variant_id = vid, rep = as.character(rr))
         if (isTRUE(has_result(OUT_CSV, keys))) next
@@ -263,7 +280,7 @@ args <- commandArgs(trailingOnly = TRUE)
 if ("--smoke" %in% args) {
   do_smoke()
 } else if ("--run" %in% args) {
-  rest <- args[args != "--run"]
+  rest <- args[args != "--run" & !grepl("^--(tag|variants)=", args)]
   n_reps <- if (length(rest) >= 1 && nzchar(rest[1])) as.integer(rest[1]) else 100L
   budget <- if (length(rest) >= 2 && nzchar(rest[2])) as.numeric(rest[2]) else 480
   do_run(n_reps, budget)

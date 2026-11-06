@@ -57,7 +57,12 @@ gen_uniform_wp6 <- function(seed, n, d, cont = 0.05) {       # verbatim from 91
 seed_for <- function(cell_index, rep) 60000L + cell_index * 100L + rep
 N <- 500; D <- 10; CELL <- 3L; REPS <- 10L
 
-OUT <- here::here("revision_experiments/results/tr1/wp6_incr/96_direction_raw.csv")
+# --tag=_fixidx (rerun after the descending-search index fix, ff343d6) writes
+# 96_direction_raw_fixidx.csv; the untagged file is the published timing.
+TAG <- sub("^--tag=", "", grep("^--tag=", commandArgs(trailingOnly = TRUE), value = TRUE))
+TAG <- if (length(TAG)) TAG else ""
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+OUT <- here::here(sprintf("revision_experiments/results/tr1/wp6_incr/96_direction_raw%s.csv", TAG))
 for (method in c("UN-MCCD", "SUN-MCCD")) {
   q <- if (method == "UN-MCCD") nn_quant_label_paper_UN(D) else nn_quant_label_paper_SUN(D)
   invisible(get_simul("NN", D, quant = q, n = N))

@@ -112,7 +112,13 @@ install_nnradi_tap()
 args <- commandArgs(trailingOnly = TRUE)
 SUMMARY_ONLY <- any(args == "--summary")
 MARK_NOT_RUN <- any(args == "--mark-not-run")
-args <- args[!(args %in% c("--summary", "--mark-not-run"))]
+# --tag=_fixidx (rerun after the descending-search index fix, ff343d6) writes
+# wp2a_direction_sweep_fixidx.csv and wp2a_direction_findings_fixidx.md; the
+# untagged files hold the published comparison.
+TAG <- sub("^--tag=", "", grep("^--tag=", args, value = TRUE))
+TAG <- if (length(TAG)) TAG else ""
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+args <- args[!(args %in% c("--summary", "--mark-not-run")) & !grepl("^--tag=", args)]
 
 ALL_DATASETS <- c("hepatitis", "lymphography", "glass", "WBC", "vertebral", "ecoli", "stamps", "WDBC",
                    "pima", "shuffle", "vowels", "PenDigits", "waveform", "thyroid", "pageblocks", "wilt")
@@ -126,8 +132,8 @@ S_MIN <- 0.0625     # manuscript's min.cls proportion (see CLAUDE.md, 40_wp2a)
 MIN_CLS_METHODS <- c("SU-MCCD", "SUN-MCCD")
 CELL_TIMEOUT <- 480  # per-cell hard cap (s); large real sets can be slow
 
-OUT_CSV      <- here::here("revision_experiments/results/tr1/wp2a_direction_sweep.csv")
-FINDINGS_MD  <- here::here("revision_experiments/results/tr1/wp2a_direction_findings.md")
+OUT_CSV      <- here::here(sprintf("revision_experiments/results/tr1/wp2a_direction_sweep%s.csv", TAG))
+FINDINGS_MD  <- here::here(sprintf("revision_experiments/results/tr1/wp2a_direction_findings%s.md", TAG))
 
 collapse_idx <- function(v) if (length(v) == 0) "" else paste(sort(as.integer(v)), collapse = ";")
 radii_sig    <- function(R) if (is.null(R) || length(R) == 0) NA_character_ else paste(round(sort(R), 8), collapse = ";")

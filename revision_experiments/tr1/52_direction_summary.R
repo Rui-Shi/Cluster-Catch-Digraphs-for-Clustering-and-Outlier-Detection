@@ -22,8 +22,13 @@
 # Read-only. Writes one summary CSV.
 
 suppressMessages(library(here))
-SWEEP <- here::here("revision_experiments/results/tr1/wp2a_direction_sweep.csv")
-OUT   <- here::here("revision_experiments/results/tr1/wp2a_direction_summary.csv")
+# --tag=_fixidx reads and writes the files of the rerun after the
+# descending-search index fix (ff343d6); untagged files are the published ones.
+TAG <- sub("^--tag=", "", grep("^--tag=", commandArgs(trailingOnly = TRUE), value = TRUE))
+TAG <- if (length(TAG)) TAG else ""
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+SWEEP <- here::here(sprintf("revision_experiments/results/tr1/wp2a_direction_sweep%s.csv", TAG))
+OUT   <- here::here(sprintf("revision_experiments/results/tr1/wp2a_direction_summary%s.csv", TAG))
 
 df <- read.csv(SWEEP, stringsAsFactors = FALSE, colClasses = c(flagged_idx = "character"))
 df$flagged_idx[is.na(df$flagged_idx)] <- ""
