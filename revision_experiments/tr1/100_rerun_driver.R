@@ -28,7 +28,7 @@
 # Output: revision_experiments/results/tr1/rerun_fixidx/<driver path without .R>.csv
 #         and <same>.done (written when every block is complete).
 # Usage:  Rscript revision_experiments/tr1/100_rerun_driver.R --driver=<path from repo root> [--cores=24] [--chunk=48]
-#         [--outdir=<absolute folder>]; run from the repository root.
+#         [--smin-rule=half] [--outdir=<absolute folder>]; run from the repository root.
 
 suppressPackageStartupMessages(library(here))
 args <- commandArgs(trailingOnly = TRUE)
@@ -40,6 +40,13 @@ DRIVER <- arg("driver"); if (is.null(DRIVER)) stop("--driver=<path> is required"
 .RR <- new.env()                       # the runner's own state, kept out of the driver's way
 .RR$CORES <- as.integer(arg("cores", "24"))
 .RR$CHUNK <- as.integer(arg("chunk", as.character(2L * .RR$CORES)))
+# --smin-rule=half: just before each %dopar% block, set min.cls <- 0.5 * cont (the
+# block's contamination level), the rule the manuscript states for SU-/SUN-MCCD in
+# the Section 5 simulations (user decision 2026-11-05); the block's detector call
+# must use min.cls. Without the option the driver's own min.cls is kept. Every
+# output row records the min.cls in effect for its block (NA if the call has none).
+.RR$SMIN_RULE <- arg("smin-rule", "none")
+stopifnot(.RR$SMIN_RULE %in% c("none", "half"))
 .RR$abs   <- grepl("^([A-Za-z]:|/)", DRIVER)          # an absolute path is for tests of a copied driver
 .RR$path  <- if (.RR$abs) DRIVER else here::here(DRIVER)
 stopifnot(file.exists(.RR$path))
@@ -89,6 +96,16 @@ for (.rr_i in seq_along(.RR$exprs)) {
     .RR$cres <- as.character(.RR$ce[[2]])
     .RR$ccall <- .RR$ce[[3]][[3]]                       # e.g. count(x)
     .RR$cvar <- setdiff(names(.RR$ce[[3]][[2]])[-1], c("", ".combine", ".packages", ".export"))[1]
+    .RR$uses_mincls <- "min.cls" %in% all.names(.RR$rhs[[3]])
+    if (.RR$SMIN_RULE == "half") {
+      if (!.RR$uses_mincls) stop("--smin-rule=half: block ", .RR$block, " does not pass min.cls to its detector")
+      .RR$cont <- get0("cont", envir = globalenv(), inherits = FALSE)
+      stopifnot(is.numeric(.RR$cont), length(.RR$cont) == 1, is.finite(.RR$cont), .RR$cont > 0, .RR$cont < 1)
+      assign("min.cls", 0.5 * .RR$cont, envir = globalenv())
+    }
+    .RR$smin <- if (.RR$uses_mincls) get0("min.cls", envir = globalenv(), inherits = FALSE) else NA_real_
+    if (is.null(.RR$smin)) .RR$smin <- NA_real_
+    cat(sprintf("[runner] block %d: min.cls = %s (rule %s)\n", .RR$block, format(.RR$smin), .RR$SMIN_RULE))
     .RR$N <- length(eval(.RR$src, globalenv()))
     .RR$prev <- .RR$read_done()
     .RR$have <- if (is.null(.RR$prev)) integer(0) else .RR$prev$rep[.RR$prev$block == .RR$block]
@@ -108,7 +125,7 @@ for (.rr_i in seq_along(.RR$exprs)) {
       assign(.RR$lhs, .RR$full, envir = globalenv()); rm(list = "full", envir = .RR)
       .RR$rows <- do.call(rbind, lapply(.RR$ch, function(k) {
         v <- eval(do.call(substitute, list(.RR$ccall, setNames(list(k), .RR$cvar))), globalenv())
-        data.frame(block = .RR$block, rep = k, t(v), check.names = FALSE)
+        data.frame(block = .RR$block, rep = k, smin = .RR$smin, t(v), check.names = FALSE)
       }))
       write.table(.RR$rows, .RR$out, sep = ",", row.names = FALSE,
                   append = file.exists(.RR$out), col.names = !file.exists(.RR$out))
@@ -122,7 +139,7 @@ for (.rr_i in seq_along(.RR$exprs)) {
     .RR$x <- .RR$read_done(); .RR$x <- .RR$x[.RR$x$block == .RR$block, , drop = FALSE]
     .RR$x <- .RR$x[order(.RR$x$rep), , drop = FALSE]
     stopifnot(nrow(.RR$x) == .RR$N, identical(.RR$x$rep, seq_len(.RR$N)))
-    .RR$m <- as.matrix(.RR$x[, setdiff(names(.RR$x), c("block", "rep")), drop = FALSE])
+    .RR$m <- as.matrix(.RR$x[, setdiff(names(.RR$x), c("block", "rep", "smin")), drop = FALSE])
     assign(.RR$cres, .RR$m, envir = globalenv())
     .RR$skip <- .RR$j
     next

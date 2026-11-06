@@ -53,6 +53,11 @@ SET <- list(`2`  = list(tab = "2d_85%",  method = "ascend",  min.cls = max(0.04,
             `10` = list(tab = sprintf("10d_%s%%", LEVEL), method = "descend", min.cls = 0, idx = 4),
             `20` = list(tab = "20d_999%", method = "descend", min.cls = 0, idx = 5))[[as.character(d)]]
 min.cls <- SET$min.cls; method <- SET$method
+# --smin-rule=half sets S_min to half the contamination level (0.5 * cont = 0.05),
+# the rule the manuscript states for the Section 5 simulations (user decision
+# 2026-11-05); without it the drivers' own value above is kept.
+SMIN_RULE <- match.arg(arg("smin-rule", "none"), c("none", "half"))
+if (SMIN_RULE == "half") min.cls <- 0.5 * cont
 if (d != 10) LEVEL <- sub("^.*_", "", sub("%$", "", SET$tab))
 ratio_file <- c(Matern = "ratio1.R", Thomas = "ratio2.R", Mix = "ratio3.R")[[PROCESS]]
 kappa1 <- c(Matern = 6, Thomas = 0, Mix = 3)[[PROCESS]]
@@ -91,8 +96,8 @@ stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
 OUT <- file.path(OUTDIR, sprintf("97_%s_d%d_%s_%s%s.csv", PROCESS, d, LEVEL, IMPL, TAG))
 done <- if (file.exists(OUT)) read.csv(OUT)$rep else integer(0)
 todo <- setdiff(seq_len(iteN), done)
-cat(sprintf("%s level=%s%% table=%s: %d of %d replicates to run, %d cores\n",
-            PROCESS, LEVEL, basename(TABLE), length(todo), iteN, CORES))
+cat(sprintf("%s level=%s%% table=%s min.cls=%g (rule %s): %d of %d replicates to run, %d cores\n",
+            PROCESS, LEVEL, basename(TABLE), min.cls, SMIN_RULE, length(todo), iteN, CORES))
 
 cl <- makeCluster(CORES)
 invisible(clusterCall(cl, function(tab, mf, impl) {
