@@ -118,7 +118,11 @@ MARK_NOT_RUN <- any(args == "--mark-not-run")
 TAG <- sub("^--tag=", "", grep("^--tag=", args, value = TRUE))
 TAG <- if (length(TAG)) TAG else ""
 stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
-args <- args[!(args %in% c("--summary", "--mark-not-run")) & !grepl("^--tag=", args)]
+# --smin=<value> sets S_min for SU-/SUN-MCCD (default 0.0625, the value of the
+# published comparison); the rerun after the index fix uses --smin=0.05, the
+# value of every real-data result in the revised manuscript.
+SMIN_ARG <- sub("^--smin=", "", grep("^--smin=", args, value = TRUE))
+args <- args[!(args %in% c("--summary", "--mark-not-run")) & !grepl("^--(tag|smin)=", args)]
 
 ALL_DATASETS <- c("hepatitis", "lymphography", "glass", "WBC", "vertebral", "ecoli", "stamps", "WDBC",
                    "pima", "shuffle", "vowels", "PenDigits", "waveform", "thyroid", "pageblocks", "wilt")
@@ -128,7 +132,8 @@ METHODS    <- if (length(args) >= 2 && nzchar(args[2])) strsplit(args[2], ",")[[
 DIRECTIONS <- if (length(args) >= 3 && nzchar(args[3])) strsplit(args[3], ",")[[1]] else c("ascend", "descend")
 TIME_BUDGET <- if (length(args) >= 4 && nzchar(args[4])) as.numeric(args[4]) else 480
 
-S_MIN <- 0.0625     # manuscript's min.cls proportion (see CLAUDE.md, 40_wp2a)
+S_MIN <- if (length(SMIN_ARG)) as.numeric(SMIN_ARG) else 0.0625   # min.cls of SU-/SUN-MCCD (see --smin above)
+stopifnot(is.finite(S_MIN), S_MIN >= 0, S_MIN < 1)
 MIN_CLS_METHODS <- c("SU-MCCD", "SUN-MCCD")
 CELL_TIMEOUT <- 480  # per-cell hard cap (s); large real sets can be slow
 
