@@ -28,7 +28,11 @@
 # Output: revision_experiments/results/tr1/rerun_fixidx/<driver path without .R>.csv
 #         and <same>.done (written when every block is complete).
 # Usage:  Rscript revision_experiments/tr1/100_rerun_driver.R --driver=<path from repo root> [--cores=24] [--chunk=48]
-#         [--smin-rule=half] [--outdir=<absolute folder>]; run from the repository root.
+#         [--smin-rule=half] [--reps=<N>] [--outdir=<absolute folder>]; run from the repository root.
+# --reps=N runs only replicates 1..N of each block: the first N of the driver's own
+# data sets (same seed), so a later run without --reps extends the same CSV to the
+# full count. It is complete when <same>.reps<N>.done is written (user decision
+# 2026-11-05: 100 replicates for SU-MCCD at d <= 5, whose 1000 would take 6-12 days).
 
 suppressPackageStartupMessages(library(here))
 args <- commandArgs(trailingOnly = TRUE)
@@ -52,9 +56,12 @@ stopifnot(.RR$SMIN_RULE %in% c("none", "half"))
 stopifnot(file.exists(.RR$path))
 .RR$outdir <- arg("outdir", here::here("revision_experiments/results/tr1/rerun_fixidx"))   # absolute path
 .RR$out   <- file.path(.RR$outdir, sub("\\.R$", ".csv", if (.RR$abs) basename(DRIVER) else DRIVER))
-.RR$done  <- sub("\\.csv$", ".done", .RR$out)
+.RR$REPS  <- arg("reps", NULL)
+if (!is.null(.RR$REPS)) { .RR$REPS <- as.integer(.RR$REPS); stopifnot(is.finite(.RR$REPS), .RR$REPS >= 1L) }
+.RR$done_full <- sub("\\.csv$", ".done", .RR$out)
+.RR$done  <- if (is.null(.RR$REPS)) .RR$done_full else sub("\\.csv$", sprintf(".reps%d.done", .RR$REPS), .RR$out)
 dir.create(dirname(.RR$out), recursive = TRUE, showWarnings = FALSE)
-if (file.exists(.RR$done)) { cat("already done:", DRIVER, "\n"); quit(save = "no") }
+if (file.exists(.RR$done) || file.exists(.RR$done_full)) { cat("already done:", DRIVER, "\n"); quit(save = "no") }
 
 .RR$exprs <- parse(.RR$path, keep.source = FALSE)
 .RR$has <- function(e, op) any(all.names(e) == op)
@@ -107,11 +114,12 @@ for (.rr_i in seq_along(.RR$exprs)) {
     if (is.null(.RR$smin)) .RR$smin <- NA_real_
     cat(sprintf("[runner] block %d: min.cls = %s (rule %s)\n", .RR$block, format(.RR$smin), .RR$SMIN_RULE))
     .RR$N <- length(eval(.RR$src, globalenv()))
+    .RR$NR <- if (is.null(.RR$REPS)) .RR$N else min(.RR$REPS, .RR$N)   # replicates 1..NR are run
     .RR$prev <- .RR$read_done()
     .RR$have <- if (is.null(.RR$prev)) integer(0) else .RR$prev$rep[.RR$prev$block == .RR$block]
-    .RR$todo <- setdiff(seq_len(.RR$N), .RR$have)
-    cat(sprintf("[runner] block %d: %s over %s (%d replicates, %d to run): %s\n", .RR$block, .RR$lhs,
-                deparse(.RR$src), .RR$N, length(.RR$todo), paste(deparse(.RR$rhs[[3]]), collapse = " ")))
+    .RR$todo <- setdiff(seq_len(.RR$NR), .RR$have)
+    cat(sprintf("[runner] block %d: %s over %s (%d replicates, %d used, %d to run): %s\n", .RR$block, .RR$lhs,
+                deparse(.RR$src), .RR$N, .RR$NR, length(.RR$todo), paste(deparse(.RR$rhs[[3]]), collapse = " ")))
     assign(.RR$lhs, vector("list", .RR$N), envir = globalenv())
     .RR$t0 <- Sys.time()
     for (.rr_ch in split(.RR$todo, ceiling(seq_along(.RR$todo) / .RR$CHUNK))) {
@@ -136,9 +144,9 @@ for (.rr_i in seq_along(.RR$exprs)) {
       flush.console()
     }
     # put the block's per-replicate matrix where the driver's count result would be
-    .RR$x <- .RR$read_done(); .RR$x <- .RR$x[.RR$x$block == .RR$block, , drop = FALSE]
+    .RR$x <- .RR$read_done(); .RR$x <- .RR$x[.RR$x$block == .RR$block & .RR$x$rep <= .RR$NR, , drop = FALSE]
     .RR$x <- .RR$x[order(.RR$x$rep), , drop = FALSE]
-    stopifnot(nrow(.RR$x) == .RR$N, identical(.RR$x$rep, seq_len(.RR$N)))
+    stopifnot(nrow(.RR$x) == .RR$NR, identical(as.integer(.RR$x$rep), seq_len(.RR$NR)))
     .RR$m <- as.matrix(.RR$x[, setdiff(names(.RR$x), c("block", "rep", "smin")), drop = FALSE])
     assign(.RR$cres, .RR$m, envir = globalenv())
     .RR$skip <- .RR$j
@@ -152,5 +160,6 @@ for (.rr_i in seq_along(.RR$exprs)) {
 .RR$x <- .RR$read_done()
 stopifnot(!is.null(.RR$x), length(unique(.RR$x$block)) == .RR$n_dopar)
 writeLines(c(sprintf("driver=%s", DRIVER), sprintf("finished=%s", format(Sys.time())),
-             sprintf("blocks=%d", .RR$n_dopar), sprintf("rows=%d", nrow(.RR$x))), .RR$done)
+             sprintf("blocks=%d", .RR$n_dopar), sprintf("rows=%d", nrow(.RR$x)),
+             sprintf("reps=%s", if (is.null(.RR$REPS)) "all" else .RR$REPS)), .RR$done)
 cat("[runner] done:", DRIVER, "\n")

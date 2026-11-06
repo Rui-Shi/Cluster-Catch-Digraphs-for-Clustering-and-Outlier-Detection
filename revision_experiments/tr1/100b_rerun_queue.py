@@ -2,7 +2,7 @@
 
 Each non-comment line of the queue file is one job, the arguments to Rscript (first the script path,
 relative to the repository root). A job whose arguments include --driver=<path> is complete when
-tr1/100_rerun_driver.R has written its .done marker; any other job is complete when it last exited
+tr1/100_rerun_driver.R has written its .done marker (.reps<N>.done for a job with --reps=N); any other job is complete when it last exited
 with code 0 (recorded in the progress file). Completed jobs are skipped, so the queue resumes after an
 interruption. Every job's console output goes to its own log; one line per job start and end is
 appended to the progress file.
@@ -51,7 +51,8 @@ def main():
         m = re.search(r"--driver=(\S+)", " ".join(args))
         if m:
             done = os.path.join(OUT, m.group(1)[:-2] + ".done")
-            if os.path.exists(done):
+            r = re.search(r"--reps=(\d+)", " ".join(args))   # a --reps=N job is complete at .reps<N>.done
+            if os.path.exists(done) or (r and os.path.exists(done[:-5] + f".reps{r.group(1)}.done")):
                 continue
         elif finished_ok(name):
             continue
