@@ -24,8 +24,11 @@
 # The radius search is the incremental one (R/ccds/UN_CCD.R), validated
 # bit-identical to the recomputing search (tr1/92, tr1/93).
 #
-# Output (appended per chunk): results/tr1/ns_sun_d10/97_<process>_<level>.csv
-# Usage: Rscript 97_sun_ns_d10_rerun.R --process=Matern --level=999 [--cores=22] [--chunk=44]
+# Output (appended per chunk): results/tr1/ns_sun_d10/97_<process>_d<d>_<level>_<impl><tag>.csv
+# The files without a tag were made before the descending-search index fix
+# (ff343d6) and are the source of the published values; a rerun with the fixed
+# code passes --tag=_fixidx so it writes to a new file instead of resuming them.
+# Usage: Rscript 97_sun_ns_d10_rerun.R --process=Matern --level=999 [--cores=22] [--chunk=44] [--tag=_fixidx]
 
 suppressPackageStartupMessages({ library(here); library(parallel) })
 args <- commandArgs(trailingOnly = TRUE)
@@ -83,7 +86,9 @@ data.num  <- lapply(data.listNum, function(z) z$num)
 TABLE <- here::here(sprintf("R/NN-test_quantile/NN-test-simul_%s.RData", SET$tab))
 OUTDIR <- here::here("revision_experiments/results/tr1/ns_sun_d10")
 dir.create(OUTDIR, recursive = TRUE, showWarnings = FALSE)
-OUT <- file.path(OUTDIR, sprintf("97_%s_d%d_%s_%s.csv", PROCESS, d, LEVEL, IMPL))
+TAG <- arg("tag", "")
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+OUT <- file.path(OUTDIR, sprintf("97_%s_d%d_%s_%s%s.csv", PROCESS, d, LEVEL, IMPL, TAG))
 done <- if (file.exists(OUT)) read.csv(OUT)$rep else integer(0)
 todo <- setdiff(seq_len(iteN), done)
 cat(sprintf("%s level=%s%% table=%s: %d of %d replicates to run, %d cores\n",

@@ -1,0 +1,71 @@
+"""100b_rerun_queue.py -- run the descending-search rerun queue one job at a time.
+
+Each non-comment line of the queue file is one job, the arguments to Rscript (first the script path,
+relative to the repository root). A job whose arguments include --driver=<path> is complete when
+tr1/100_rerun_driver.R has written its .done marker; any other job is complete when it last exited
+with code 0 (recorded in the progress file). Completed jobs are skipped, so the queue resumes after an
+interruption. Every job's console output goes to its own log; one line per job start and end is
+appended to the progress file.
+
+Usage (from the repository root):
+  python revision_experiments/tr1/100b_rerun_queue.py <queue file> [--rscript=<path to Rscript>]
+Outputs: revision_experiments/results/tr1/rerun_fixidx/_logs/<job>.log and _progress.tsv
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+OUT = os.path.join(ROOT, "revision_experiments", "results", "tr1", "rerun_fixidx")
+LOGS = os.path.join(OUT, "_logs")
+PROGRESS = os.path.join(OUT, "_progress.tsv")
+
+
+def job_name(args):
+    s = " ".join(args)
+    m = re.search(r"--driver=(\S+)", s)
+    base = m.group(1)[:-2] if m else s
+    return re.sub(r"[^A-Za-z0-9_.%-]+", "_", base).strip("_")[:180]
+
+
+def finished_ok(name):
+    if not os.path.exists(PROGRESS):
+        return False
+    for line in open(PROGRESS, encoding="utf-8"):
+        f = line.rstrip("\n").split("\t")
+        if len(f) >= 4 and f[1] == "end" and f[2] == name and f[3] == "0":
+            return True
+    return False
+
+
+def main():
+    queue = sys.argv[1]
+    rscript = next((a.split("=", 1)[1] for a in sys.argv[2:] if a.startswith("--rscript=")),
+                   r"C:\Program Files\R\R-4.6.1\bin\Rscript.exe")
+    os.makedirs(LOGS, exist_ok=True)
+    jobs = [l.split() for l in open(queue, encoding="utf-8") if l.strip() and not l.lstrip().startswith("#")]
+    for k, args in enumerate(jobs, 1):
+        name = job_name(args)
+        m = re.search(r"--driver=(\S+)", " ".join(args))
+        if m:
+            done = os.path.join(OUT, m.group(1)[:-2] + ".done")
+            if os.path.exists(done):
+                continue
+        elif finished_ok(name):
+            continue
+        with open(PROGRESS, "a", encoding="utf-8") as p:
+            p.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tstart\t{name}\t{k}/{len(jobs)}\n")
+        with open(os.path.join(LOGS, name + ".log"), "a", encoding="utf-8") as log:
+            log.write(f"=== {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(args)}\n")
+            log.flush()
+            rc = subprocess.run([rscript] + args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
+        with open(PROGRESS, "a", encoding="utf-8") as p:
+            p.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tend\t{name}\t{rc}\n")
+    with open(PROGRESS, "a", encoding="utf-8") as p:
+        p.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tqueue_finished\t{os.path.basename(queue)}\t{len(jobs)}\n")
+
+
+if __name__ == "__main__":
+    main()
