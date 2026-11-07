@@ -72,7 +72,7 @@ NNCCD.outlier = function(datax, simul){
 
 # simulate clusters of random sizes and positions
 # simulate clusters of random sizes and positions
-set.seed(1234) # 1234 as in the original run (user, 2026-11-07); the repository copy had 123 since its first commit
+set.seed(124) # 124 as the SUN-MCCD Thomas d = 50, 100 drivers (user, 2026-11-07): under 123 and 1234 one data set has more than the 1000 points the d = 100 NN table covers
 data.listNum = lapply(1:iteN, function(x){
   data_simu =  Uni.Gau_cls(d, kappa1, r, mu1, expand1, kappa2, scale, mu2, expand2, slen, kappa_O)
   cls1 = data_simu$Matérn_children
