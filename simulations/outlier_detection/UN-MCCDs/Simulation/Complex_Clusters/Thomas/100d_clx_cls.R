@@ -72,7 +72,7 @@ NNCCD.outlier = function(datax, simul){
 
 # simulate clusters of random sizes and positions
 # simulate clusters of random sizes and positions
-set.seed(123)
+set.seed(1234) # 1234 as in the original run (user, 2026-11-07); the repository copy had 123 since its first commit
 data.listNum = lapply(1:iteN, function(x){
   data_simu =  Uni.Gau_cls(d, kappa1, r, mu1, expand1, kappa2, scale, mu2, expand2, slen, kappa_O)
   cls1 = data_simu$Matérn_children
