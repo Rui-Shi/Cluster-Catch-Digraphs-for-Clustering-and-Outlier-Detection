@@ -11,6 +11,7 @@ Usage (from the repository root):
   python revision_experiments/tr1/100b_rerun_queue.py <queue file> [--rscript=<path to Rscript>]
 Outputs: revision_experiments/results/tr1/rerun_fixidx/_logs/<job>.log and _progress.tsv
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -28,6 +29,16 @@ def job_name(args):
     m = re.search(r"--driver=(\S+)", s)
     base = m.group(1)[:-2] if m else s
     return re.sub(r"[^A-Za-z0-9_.%-]+", "_", base).strip("_")[:180]
+
+
+def log_path(name):
+    # Windows limits a path to 260 characters unless long paths are enabled; a job name that would pass it
+    # (2026-11-07: the tr1/97 and tr1/43 jobs, whose log open() failed and stopped the queue) is cut and given a
+    # short hash of the full name, so the log path stays under 250 characters and distinct jobs keep distinct logs
+    room = 250 - len(os.path.join(LOGS, "")) - len(".log")
+    if len(name) > room:
+        name = name[:room - 9] + "_" + hashlib.md5(name.encode("utf-8")).hexdigest()[:8]
+    return os.path.join(LOGS, name + ".log")
 
 
 def finished_ok(name):
@@ -58,7 +69,7 @@ def main():
             continue
         with open(PROGRESS, "a", encoding="utf-8") as p:
             p.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tstart\t{name}\t{k}/{len(jobs)}\n")
-        with open(os.path.join(LOGS, name + ".log"), "a", encoding="utf-8") as log:
+        with open(log_path(name), "a", encoding="utf-8") as log:
             log.write(f"=== {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(args)}\n")
             log.flush()
             rc = subprocess.run([rscript] + args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
