@@ -2,7 +2,7 @@
 
 Each non-comment line of the queue file is one job, the arguments to Rscript (first the script path,
 relative to the repository root). A job whose arguments include --driver=<path> is complete when
-tr1/100_rerun_driver.R has written its .done marker (.reps<N>.done for a job with --reps=N); any other job is complete when it last exited
+tr1/100_rerun_driver.R has written its .done marker (.reps<N>.done for a job with --reps=N), in the job's --outdir folder if it has one; any other job is complete when it last exited
 with code 0 (recorded in the progress file). Completed jobs are skipped, so the queue resumes after an
 interruption. Every job's console output goes to its own log; one line per job start and end is
 appended to the progress file.
@@ -24,10 +24,19 @@ LOGS = os.path.join(OUT, "_logs")
 PROGRESS = os.path.join(OUT, "_progress.tsv")
 
 
+def out_root(args):
+    # a runner job with --outdir=<folder> writes its CSV and .done marker there instead of OUT
+    # (2026-11-07: the SUN-MCCD d >= 10 rerun at S_min = 0 writes to rerun_fixidx_smin0, beside the S_min = half outputs)
+    m = re.search(r"--outdir=(\S+)", " ".join(args))
+    return os.path.normpath(m.group(1)) if m else OUT
+
+
 def job_name(args):
     s = " ".join(args)
     m = re.search(r"--driver=(\S+)", s)
     base = m.group(1)[:-2] if m else s
+    if m and out_root(args) != OUT:   # the same driver run into another folder is a different job
+        base = os.path.basename(out_root(args)) + "__" + base
     return re.sub(r"[^A-Za-z0-9_.%-]+", "_", base).strip("_")[:180]
 
 
@@ -61,7 +70,7 @@ def main():
         name = job_name(args)
         m = re.search(r"--driver=(\S+)", " ".join(args))
         if m:
-            done = os.path.join(OUT, m.group(1)[:-2] + ".done")
+            done = os.path.join(out_root(args), m.group(1)[:-2] + ".done")
             r = re.search(r"--reps=(\d+)", " ".join(args))   # a --reps=N job is complete at .reps<N>.done
             if os.path.exists(done) or (r and os.path.exists(done[:-5] + f".reps{r.group(1)}.done")):
                 continue
