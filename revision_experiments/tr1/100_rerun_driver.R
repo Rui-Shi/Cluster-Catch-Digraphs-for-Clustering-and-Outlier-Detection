@@ -33,6 +33,10 @@
 # data sets (same seed), so a later run without --reps extends the same CSV to the
 # full count. It is complete when <same>.reps<N>.done is written (user decision
 # 2026-11-05: 100 replicates for SU-MCCD at d <= 5, whose 1000 would take 6-12 days).
+# --rep-from=A (default 1) runs only replicates A..N of each block (with --reps=N), so that
+# several machines can each run a disjoint range of the same driver (user decision 2026-11-08:
+# the two slowest cells run on Colab); the done file is then <same>.reps<N>.from<A>.done and
+# the parts are merged afterwards. Replicate k always uses the driver's own k-th data set.
 
 suppressPackageStartupMessages(library(here))
 args <- commandArgs(trailingOnly = TRUE)
@@ -58,8 +62,11 @@ stopifnot(file.exists(.RR$path))
 .RR$out   <- file.path(.RR$outdir, sub("\\.R$", ".csv", if (.RR$abs) basename(DRIVER) else DRIVER))
 .RR$REPS  <- arg("reps", NULL)
 if (!is.null(.RR$REPS)) { .RR$REPS <- as.integer(.RR$REPS); stopifnot(is.finite(.RR$REPS), .RR$REPS >= 1L) }
+.RR$FROM  <- as.integer(arg("rep-from", "1")); stopifnot(is.finite(.RR$FROM), .RR$FROM >= 1L)
+if (.RR$FROM > 1L && is.null(.RR$REPS)) stop("--rep-from needs --reps")
 .RR$done_full <- sub("\\.csv$", ".done", .RR$out)
-.RR$done  <- if (is.null(.RR$REPS)) .RR$done_full else sub("\\.csv$", sprintf(".reps%d.done", .RR$REPS), .RR$out)
+.RR$done  <- if (is.null(.RR$REPS)) .RR$done_full else
+  sub("\\.csv$", sprintf(".reps%d%s.done", .RR$REPS, if (.RR$FROM > 1L) sprintf(".from%d", .RR$FROM) else ""), .RR$out)
 dir.create(dirname(.RR$out), recursive = TRUE, showWarnings = FALSE)
 if (file.exists(.RR$done) || file.exists(.RR$done_full)) { cat("already done:", DRIVER, "\n"); quit(save = "no") }
 
@@ -117,7 +124,7 @@ for (.rr_i in seq_along(.RR$exprs)) {
     .RR$NR <- if (is.null(.RR$REPS)) .RR$N else min(.RR$REPS, .RR$N)   # replicates 1..NR are run
     .RR$prev <- .RR$read_done()
     .RR$have <- if (is.null(.RR$prev)) integer(0) else .RR$prev$rep[.RR$prev$block == .RR$block]
-    .RR$todo <- setdiff(seq_len(.RR$NR), .RR$have)
+    .RR$todo <- if (.RR$FROM <= .RR$NR) setdiff(seq.int(.RR$FROM, .RR$NR), .RR$have) else integer(0)
     cat(sprintf("[runner] block %d: %s over %s (%d replicates, %d used, %d to run): %s\n", .RR$block, .RR$lhs,
                 deparse(.RR$src), .RR$N, .RR$NR, length(.RR$todo), paste(deparse(.RR$rhs[[3]]), collapse = " ")))
     assign(.RR$lhs, vector("list", .RR$N), envir = globalenv())
@@ -144,9 +151,10 @@ for (.rr_i in seq_along(.RR$exprs)) {
       flush.console()
     }
     # put the block's per-replicate matrix where the driver's count result would be
-    .RR$x <- .RR$read_done(); .RR$x <- .RR$x[.RR$x$block == .RR$block & .RR$x$rep <= .RR$NR, , drop = FALSE]
+    .RR$x <- .RR$read_done()
+    .RR$x <- .RR$x[.RR$x$block == .RR$block & .RR$x$rep >= .RR$FROM & .RR$x$rep <= .RR$NR, , drop = FALSE]
     .RR$x <- .RR$x[order(.RR$x$rep), , drop = FALSE]
-    stopifnot(nrow(.RR$x) == .RR$NR, identical(as.integer(.RR$x$rep), seq_len(.RR$NR)))
+    stopifnot(identical(as.integer(.RR$x$rep), seq.int(.RR$FROM, .RR$NR)))
     .RR$m <- as.matrix(.RR$x[, setdiff(names(.RR$x), c("block", "rep", "smin")), drop = FALSE])
     assign(.RR$cres, .RR$m, envir = globalenv())
     .RR$skip <- .RR$j
