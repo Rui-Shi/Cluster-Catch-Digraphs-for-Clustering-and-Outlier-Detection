@@ -34,15 +34,46 @@ PKGS = ["here", "foreach", "iterators", "doParallel", "igraph"]
 # worker per physical core shortens each replicate and gets saves to disk sooner (the worker count does not
 # change any replicate's result).
 JOBS = [
-    dict(name="u_unif_d2_n1000", session="q5u",
+    dict(name="u_unif_d2_n1000", session="q5u", session_pair=("q5u", "q5u2"),
          driver="simulations/outlier_detection/RU-MCCDs/Simulation/Uniform/2d/2d_2cls_n1000_cont5%.R",
          args=["--reps=100", "--cores=12", "--chunk=100"]),
-    dict(name="su_unif_d2_n1000", session="q5su",
+    dict(name="su_unif_d2_n1000", session="q5su", session_pair=("q5su", "q5su2"),
          driver="simulations/outlier_detection/SU-MCCDs/Simulation/Uniform/2d/2d_2cls_n1000_cont5%.R",
          args=["--reps=100", "--cores=24", "--chunk=100", "--smin-rule=half"]),
 ]
 ARG = {a.split("=", 1)[0]: (a.split("=", 1)[1] if "=" in a else True) for a in sys.argv[1:]}
 INTERVAL = int(ARG.get("--interval", 600))
+# refresh (user, 2026-11-09): once a runtime has saved REFRESH replicates, the job moves to a new runtime, so the
+# next batch starts with a full session ahead of it instead of running into the session limit. The new runtime is
+# created under the job's other session name before the old one is stopped; if none can be had (e.g. 503), the old
+# runtime keeps running and the refresh is tried again next cycle.
+REFRESH = int(ARG.get("--refresh-after", 24))
+
+
+def state_path(job):
+    return os.path.join(STORE, job["name"], "state.json")
+
+
+def load_state(job):
+    """current session name and the local replicate count when its runtime was launched (None if unknown)"""
+    p = state_path(job)
+    if not os.path.exists(p):
+        return None
+    s = json.load(open(p))
+    job["session"] = s.get("session", job["session"])
+    return s.get("at_launch")
+
+
+def save_state(job, at):
+    p = state_path(job)
+    with open(p + ".tmp", "w") as f:
+        json.dump({"session": job["session"], "at_launch": at}, f)
+    os.replace(p + ".tmp", p)
+
+
+def other_session(job):
+    a, b = job["session_pair"]
+    return b if job["session"] == a else a
 
 
 def now():
@@ -221,7 +252,7 @@ def main():
     # a runtime launched by this process that disappears before any new replicate reached the local store is a
     # stall; after two stalls in a row the job stops (marker NOPROGRESS) instead of cycling runtimes that never
     # finish a replicate. A failed `colab new` (e.g. 503, no TPU free) is retried next cycle and is not counted.
-    at_launch = {j["name"]: None for j in JOBS}
+    at_launch = {j["name"]: load_state(j) for j in JOBS}
     stalls = {j["name"]: 0 for j in JOBS}
     while len(finished) < len(JOBS):
         for job in JOBS:
@@ -235,6 +266,7 @@ def main():
                     stalls[job["name"]] = 0 if gained > 0 else stalls[job["name"]] + 1
                     log(job, f"runtime gone; {gained} replicate(s) gained since its launch, stalls {stalls[job['name']]}")
                     at_launch[job["name"]] = None
+                    save_state(job, None)
                     if stalls[job["name"]] >= 2:
                         open(os.path.join(STORE, job["name"], "NOPROGRESS"), "w").write(now() + "\n")
                         log(job, "giving up: two runtimes in a row ended with no replicate finished")
@@ -244,8 +276,10 @@ def main():
                     colab("stop", "-s", job["session"], timeout=120)
                     continue
                 at_launch[job["name"]] = len(local_rds(job))
+                save_state(job, at_launch[job["name"]])
             elif at_launch[job["name"]] is None:   # a runtime launched by an earlier run of this script
                 at_launch[job["name"]] = len(local_rds(job))
+                save_state(job, at_launch[job["name"]])
             r = sync(job)
             if r is None:
                 continue
@@ -263,6 +297,19 @@ def main():
                     open(os.path.join(STORE, job["name"], "FAILED"), "w").write(now() + "\n")
                     log(job, "giving up after 3 relaunches; see log/runner.log")
                     finished.add(job["name"])
+            elif len(local_rds(job)) - at_launch[job["name"]] >= REFRESH:
+                old, gained = job["session"], len(local_rds(job)) - at_launch[job["name"]]
+                job["session"] = other_session(job)
+                log(job, f"runtime {old} has saved {gained} replicates; refreshing on new runtime {job['session']}")
+                if setup_and_launch(job):
+                    colab("stop", "-s", old, timeout=120)
+                    at_launch[job["name"]] = len(local_rds(job))
+                    save_state(job, at_launch[job["name"]])
+                    log(job, f"refreshed: {job['session']} resumes from {at_launch[job['name']]} replicates; {old} stopped")
+                else:
+                    colab("stop", "-s", job["session"], timeout=120)
+                    job["session"] = old
+                    log(job, f"refresh deferred: no new runtime; {old} keeps running")
         rc, out = colab("usage", timeout=120)
         log(None, "usage: " + " | ".join(l.strip() for l in out.splitlines() if l.strip()))
         if "--once" in ARG or len(finished) == len(JOBS):
