@@ -64,6 +64,10 @@ stopifnot(file.exists(.RR$path))
 if (!is.null(.RR$REPS)) { .RR$REPS <- as.integer(.RR$REPS); stopifnot(is.finite(.RR$REPS), .RR$REPS >= 1L) }
 .RR$FROM  <- as.integer(arg("rep-from", "1")); stopifnot(is.finite(.RR$FROM), .RR$FROM >= 1L)
 if (.RR$FROM > 1L && is.null(.RR$REPS)) stop("--rep-from needs --reps")
+# --save-each=<absolute folder>: each worker saves its replicate's detector result as b<block>_r<rep>.rds the
+# moment it finishes (write to .tmp, then rename), so a killed machine loses only the replicates in progress;
+# on a restart the saved results are turned into CSV rows by the driver's own count function and skipped.
+.RR$SAVE  <- arg("save-each", NULL)
 .RR$done_full <- sub("\\.csv$", ".done", .RR$out)
 .RR$done  <- if (is.null(.RR$REPS)) .RR$done_full else
   sub("\\.csv$", sprintf(".reps%d%s.done", .RR$REPS, if (.RR$FROM > 1L) sprintf(".from%d", .RR$FROM) else ""), .RR$out)
@@ -128,6 +132,37 @@ for (.rr_i in seq_along(.RR$exprs)) {
     cat(sprintf("[runner] block %d: %s over %s (%d replicates, %d used, %d to run): %s\n", .RR$block, .RR$lhs,
                 deparse(.RR$src), .RR$N, .RR$NR, length(.RR$todo), paste(deparse(.RR$rhs[[3]]), collapse = " ")))
     assign(.RR$lhs, vector("list", .RR$N), envir = globalenv())
+    # rows of the count function for replicates ks (their detector results already in <lhs>), appended to the CSV
+    .RR$write_rows <- function(ks) {
+      rows <- do.call(rbind, lapply(ks, function(k) {
+        v <- eval(do.call(substitute, list(.RR$ccall, setNames(list(k), .RR$cvar))), globalenv())
+        data.frame(block = .RR$block, rep = k, smin = .RR$smin, t(v), check.names = FALSE)
+      }))
+      write.table(rows, .RR$out, sep = ",", row.names = FALSE,
+                  append = file.exists(.RR$out), col.names = !file.exists(.RR$out))
+      full <- get(.RR$lhs, envir = globalenv()); full[ks] <- list(NULL)   # free memory
+      assign(.RR$lhs, full, envir = globalenv())
+    }
+    if (!is.null(.RR$SAVE)) {
+      dir.create(.RR$SAVE, recursive = TRUE, showWarnings = FALSE)
+      assign(".rr_dir", .RR$SAVE, envir = globalenv()); assign(".rr_b", .RR$block, envir = globalenv())
+      .RR$got <- integer(0)
+      for (.rr_k in .RR$todo) {
+        .RR$f <- file.path(.RR$SAVE, sprintf("b%d_r%d.rds", .RR$block, .rr_k))
+        if (!file.exists(.RR$f)) next
+        .RR$v <- tryCatch(readRDS(.RR$f), error = function(e) NULL)
+        if (is.null(.RR$v)) next
+        .RR$full <- get(.RR$lhs, envir = globalenv()); .RR$full[[.rr_k]] <- .RR$v
+        assign(.RR$lhs, .RR$full, envir = globalenv()); rm(list = c("full", "v"), envir = .RR)
+        .RR$got <- c(.RR$got, .rr_k)
+      }
+      if (length(.RR$got)) {
+        .RR$write_rows(.RR$got)
+        .RR$todo <- setdiff(.RR$todo, .RR$got)
+        cat(sprintf("[runner] block %d: %d replicates recovered from %s, %d left to run\n", .RR$block,
+                    length(.RR$got), .RR$SAVE, length(.RR$todo)))
+      }
+    }
     .RR$t0 <- Sys.time()
     for (.rr_ch in split(.RR$todo, ceiling(seq_along(.RR$todo) / .RR$CHUNK))) {
       .RR$ch <- .rr_ch
@@ -135,17 +170,19 @@ for (.rr_i in seq_along(.RR$exprs)) {
       .RR$fe2 <- .RR$fe
       .RR$fe2[[.RR$iter]] <- call("[", .RR$src, as.name(".rr_chunk"))
       .RR$rhs2 <- .RR$rhs; .RR$rhs2[[2]] <- .RR$fe2
+      if (!is.null(.RR$SAVE)) {   # second iterator rr_k = the replicate number; the worker saves its result
+        .RR$fe2[["rr_k"]] <- as.name(".rr_chunk"); .RR$rhs2[[2]] <- .RR$fe2
+        .RR$rhs2[[3]] <- bquote({
+          rr_v <- .(.RR$rhs[[3]])
+          rr_f <- file.path(.rr_dir, paste0("b", .rr_b, "_r", rr_k, ".rds"))
+          saveRDS(rr_v, paste0(rr_f, ".tmp")); file.rename(paste0(rr_f, ".tmp"), rr_f)
+          rr_v
+        })
+      }
       .RR$res <- eval(.RR$rhs2, globalenv())
       .RR$full <- get(.RR$lhs, envir = globalenv()); .RR$full[.RR$ch] <- .RR$res
       assign(.RR$lhs, .RR$full, envir = globalenv()); rm(list = "full", envir = .RR)
-      .RR$rows <- do.call(rbind, lapply(.RR$ch, function(k) {
-        v <- eval(do.call(substitute, list(.RR$ccall, setNames(list(k), .RR$cvar))), globalenv())
-        data.frame(block = .RR$block, rep = k, smin = .RR$smin, t(v), check.names = FALSE)
-      }))
-      write.table(.RR$rows, .RR$out, sep = ",", row.names = FALSE,
-                  append = file.exists(.RR$out), col.names = !file.exists(.RR$out))
-      .RR$full <- get(.RR$lhs, envir = globalenv()); .RR$full[.RR$ch] <- list(NULL)   # free memory
-      assign(.RR$lhs, .RR$full, envir = globalenv()); rm(list = "full", envir = .RR)
+      .RR$write_rows(.RR$ch)
       cat(sprintf("[runner] block %d reps %d-%d done (%.1f min)\n", .RR$block, min(.RR$ch), max(.RR$ch),
                   as.numeric(difftime(Sys.time(), .RR$t0, units = "mins"))))
       flush.console()
