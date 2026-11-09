@@ -29,10 +29,14 @@ COLAB = os.path.expanduser("~/.local/bin/colab")
 PARTS_MB = 25
 PKGS = ["here", "foreach", "iterators", "doParallel", "igraph"]
 
+# U-MCCD runs 12 workers (2026-11-09): the TPU v5e1 host is an AMD EPYC 7B13 with 12 physical cores and 24
+# threads; its first runtime was reclaimed after 6 h 40 min with no replicate finished at 24 workers, so one
+# worker per physical core shortens each replicate and gets saves to disk sooner (the worker count does not
+# change any replicate's result).
 JOBS = [
     dict(name="u_unif_d2_n1000", session="q5u",
          driver="simulations/outlier_detection/RU-MCCDs/Simulation/Uniform/2d/2d_2cls_n1000_cont5%.R",
-         args=["--reps=100", "--cores=24", "--chunk=100"]),
+         args=["--reps=100", "--cores=12", "--chunk=100"]),
     dict(name="su_unif_d2_n1000", session="q5su",
          driver="simulations/outlier_detection/SU-MCCDs/Simulation/Uniform/2d/2d_2cls_n1000_cont5%.R",
          args=["--reps=100", "--cores=24", "--chunk=100", "--smin-rule=half"]),
@@ -214,6 +218,11 @@ def main():
     log(None, f"orchestrator start, interval {INTERVAL}s, jobs {[j['name'] for j in JOBS]}")
     finished = set()
     relaunches = {j["name"]: 0 for j in JOBS}
+    # a runtime launched by this process that disappears before any new replicate reached the local store is a
+    # stall; after two stalls in a row the job stops (marker NOPROGRESS) instead of cycling runtimes that never
+    # finish a replicate. A failed `colab new` (e.g. 503, no TPU free) is retried next cycle and is not counted.
+    at_launch = {j["name"]: None for j in JOBS}
+    stalls = {j["name"]: 0 for j in JOBS}
     while len(finished) < len(JOBS):
         for job in JOBS:
             if job["name"] in finished:
@@ -221,10 +230,22 @@ def main():
             if os.path.exists(os.path.join(STORE, job["name"], "FINISHED")):
                 finished.add(job["name"]); continue
             if not alive(job):
+                if at_launch[job["name"]] is not None:
+                    gained = len(local_rds(job)) - at_launch[job["name"]]
+                    stalls[job["name"]] = 0 if gained > 0 else stalls[job["name"]] + 1
+                    log(job, f"runtime gone; {gained} replicate(s) gained since its launch, stalls {stalls[job['name']]}")
+                    at_launch[job["name"]] = None
+                    if stalls[job["name"]] >= 2:
+                        open(os.path.join(STORE, job["name"], "NOPROGRESS"), "w").write(now() + "\n")
+                        log(job, "giving up: two runtimes in a row ended with no replicate finished")
+                        finished.add(job["name"]); continue
                 log(job, "no live runtime; creating one")
                 if not setup_and_launch(job):
                     colab("stop", "-s", job["session"], timeout=120)
                     continue
+                at_launch[job["name"]] = len(local_rds(job))
+            elif at_launch[job["name"]] is None:   # a runtime launched by an earlier run of this script
+                at_launch[job["name"]] = len(local_rds(job))
             r = sync(job)
             if r is None:
                 continue
