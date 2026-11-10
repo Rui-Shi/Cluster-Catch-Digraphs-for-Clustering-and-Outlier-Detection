@@ -175,9 +175,11 @@ def local_rds(job):
 
 
 def shared_rds(job):
-    """replicates saved for this cell by this job or its partner job (the other runtime type on the same driver)"""
+    """replicates saved for this cell by this job, its partner job (the other runtime type on the same driver) or
+    the local machine (<cell>_local/rds, user 2026-11-10: the PC runs replicates 51-80 of both cells)"""
     files = {}
-    for name in [job["name"]] + ([job["partner"]] if job.get("partner") else []):
+    cell = job["name"].replace("_cpu", "")
+    for name in [job["name"]] + ([job["partner"]] if job.get("partner") else []) + [cell + "_local"]:
         for f in glob.glob(os.path.join(STORE, name, "rds", "*.rds")):
             files.setdefault(os.path.basename(f), f)
     return [files[k] for k in sorted(files)]
