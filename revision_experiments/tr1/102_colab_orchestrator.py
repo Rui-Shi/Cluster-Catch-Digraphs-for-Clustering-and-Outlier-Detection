@@ -34,12 +34,22 @@ PKGS = ["here", "foreach", "iterators", "doParallel", "igraph"]
 # worker per physical core shortens each replicate and gets saves to disk sooner (the worker count does not
 # change any replicate's result).
 JOBS = [
-    dict(name="u_unif_d2_n1000", session="q5u", session_pair=("q5u", "q5u2"),
+    dict(name="u_unif_d2_n1000", session="q5u", session_pair=("q5u", "q5u2"), partner="u_unif_d2_n1000_cpu",
          driver="simulations/outlier_detection/RU-MCCDs/Simulation/Uniform/2d/2d_2cls_n1000_cont5%.R",
          args=["--reps=100", "--cores=12", "--chunk=100"]),
-    dict(name="su_unif_d2_n1000", session="q5su", session_pair=("q5su", "q5su2"),
+    dict(name="su_unif_d2_n1000", session="q5su", session_pair=("q5su", "q5su2"), partner="su_unif_d2_n1000_cpu",
          driver="simulations/outlier_detection/SU-MCCDs/Simulation/Uniform/2d/2d_2cls_n1000_cont5%.R",
          args=["--reps=100", "--cores=24", "--chunk=100", "--smin-rule=half"]),
+    # high-RAM CPU runtimes (user, 2026-11-09): the same two cells from replicate 81 upward, one worker per physical
+    # core; each job's launches upload the partner's saved replicates too, so neither runtime repeats a saved one
+    dict(name="u_unif_d2_n1000_cpu", session="q5uc", session_pair=("q5uc", "q5uc2"), partner="u_unif_d2_n1000",
+         upload="u_unif_d2_n1000", machine=["--high-mem"],
+         driver="simulations/outlier_detection/RU-MCCDs/Simulation/Uniform/2d/2d_2cls_n1000_cont5%.R",
+         args=["--reps=100", "--rep-from=81", "--cores=auto", "--chunk=100"]),
+    dict(name="su_unif_d2_n1000_cpu", session="q5suc", session_pair=("q5suc", "q5suc2"), partner="su_unif_d2_n1000",
+         upload="su_unif_d2_n1000", machine=["--high-mem"],
+         driver="simulations/outlier_detection/SU-MCCDs/Simulation/Uniform/2d/2d_2cls_n1000_cont5%.R",
+         args=["--reps=100", "--rep-from=81", "--cores=auto", "--chunk=100", "--smin-rule=half"]),
 ]
 ARG = {a.split("=", 1)[0]: (a.split("=", 1)[1] if "=" in a else True) for a in sys.argv[1:]}
 INTERVAL = int(ARG.get("--interval", 600))
@@ -55,20 +65,33 @@ def state_path(job):
 
 
 def load_state(job):
-    """current session name and the local replicate count when its runtime was launched (None if unknown)"""
+    """current session name and the set of replicate files already saved (by this job or its partner) when its
+    runtime was launched (None if unknown); a count of 0 from the earlier state format means the empty set"""
     p = state_path(job)
     if not os.path.exists(p):
         return None
     s = json.load(open(p))
     job["session"] = s.get("session", job["session"])
-    return s.get("at_launch")
+    at = s.get("at_launch")
+    if isinstance(at, int):
+        return set() if at == 0 else None
+    return None if at is None else set(at)
 
 
 def save_state(job, at):
     p = state_path(job)
     with open(p + ".tmp", "w") as f:
-        json.dump({"session": job["session"], "at_launch": at}, f)
+        json.dump({"session": job["session"], "at_launch": None if at is None else sorted(at)}, f)
     os.replace(p + ".tmp", p)
+
+
+def base_now(job):
+    return {os.path.basename(f) for f in shared_rds(job)}
+
+
+def gained_since(job, base):
+    """replicates this job's runtime saved that were not already saved when it was launched"""
+    return len({os.path.basename(f) for f in local_rds(job)} - base)
 
 
 def other_session(job):
@@ -113,7 +136,7 @@ def table_of(driver):
 
 def bundle(job):
     """code tar (no tables) and the table split into parts, built once per job in the local store"""
-    d = os.path.join(STORE, job["name"], "upload"); os.makedirs(d, exist_ok=True)
+    d = os.path.join(STORE, job.get("upload", job["name"]), "upload"); os.makedirs(d, exist_ok=True)
     b = os.path.join(d, "bundle.tar.gz")
     if not os.path.exists(b):
         paths = []
@@ -151,10 +174,19 @@ def local_rds(job):
     return sorted(glob.glob(os.path.join(STORE, job["name"], "rds", "*.rds")))
 
 
+def shared_rds(job):
+    """replicates saved for this cell by this job or its partner job (the other runtime type on the same driver)"""
+    files = {}
+    for name in [job["name"]] + ([job["partner"]] if job.get("partner") else []):
+        for f in glob.glob(os.path.join(STORE, name, "rds", "*.rds")):
+            files.setdefault(os.path.basename(f), f)
+    return [files[k] for k in sorted(files)]
+
+
 def setup_and_launch(job):
     b, tab, parts = bundle(job)
     colab("stop", "-s", job["session"], timeout=120)   # clear a stale local record of a reclaimed runtime
-    rc, out = colab("new", "-s", job["session"], "--tpu", "v5e1", timeout=600)
+    rc, out = colab("new", "-s", job["session"], *job.get("machine", ["--tpu", "v5e1"]), timeout=600)
     if rc != 0 or "READY" not in out:
         log(job, f"colab new failed (rc {rc}): {out.strip()[-300:]}")
         colab("stop", "-s", job["session"], timeout=120)
@@ -165,9 +197,9 @@ def setup_and_launch(job):
         if rc != 0 or "Uploaded" not in out:
             log(job, f"upload of {os.path.basename(local)} failed: {out.strip()[-300:]}")
             return False
-    have = local_rds(job)
-    if have:   # replicates saved by earlier runtimes go back so the runner skips them
-        t = os.path.join(STORE, job["name"], "upload", "resume.tar")
+    have = shared_rds(job)
+    if have:   # replicates saved by earlier runtimes (of this job or its partner) go back so the runner skips them
+        t = os.path.join(STORE, job["name"], "resume.tar")
         with tarfile.open(t, "w") as tf:
             for f in have:
                 tf.add(f, arcname=os.path.basename(f))
@@ -197,8 +229,14 @@ if os.path.exists('/content/resume.tar'):
     with tarfile.open('/content/resume.tar') as t: t.extractall('{out_dir}/rds')
     print('resumed rds', len(glob.glob('{out_dir}/rds/*.rds')))
 print(sh({install!r}))
+cmd = {json.dumps(cmd)}
+if '--cores=auto' in cmd:   # one worker per physical core
+    pc = len(set(l for l in subprocess.run('lscpu -p=core,socket', shell=True, capture_output=True,
+                                            text=True).stdout.splitlines() if l and not l.startswith('#')))
+    cmd = ['--cores=%d' % pc if c == '--cores=auto' else c for c in cmd]
+print('CORES', [c for c in cmd if c.startswith('--cores=')], 'CPUS', os.cpu_count())
 logf = open('{out_dir}/runner.log', 'a')
-p = subprocess.Popen({json.dumps(cmd)}, cwd='/content/ccd', stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
+p = subprocess.Popen(cmd, cwd='/content/ccd', stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
 open('{out_dir}/pid', 'w').write(str(p.pid))
 print('LAUNCHED', p.pid)
 """
@@ -262,7 +300,7 @@ def main():
                 finished.add(job["name"]); continue
             if not alive(job):
                 if at_launch[job["name"]] is not None:
-                    gained = len(local_rds(job)) - at_launch[job["name"]]
+                    gained = gained_since(job, at_launch[job["name"]])
                     stalls[job["name"]] = 0 if gained > 0 else stalls[job["name"]] + 1
                     log(job, f"runtime gone; {gained} replicate(s) gained since its launch, stalls {stalls[job['name']]}")
                     at_launch[job["name"]] = None
@@ -275,10 +313,10 @@ def main():
                 if not setup_and_launch(job):
                     colab("stop", "-s", job["session"], timeout=120)
                     continue
-                at_launch[job["name"]] = len(local_rds(job))
+                at_launch[job["name"]] = base_now(job)
                 save_state(job, at_launch[job["name"]])
             elif at_launch[job["name"]] is None:   # a runtime launched by an earlier run of this script
-                at_launch[job["name"]] = len(local_rds(job))
+                at_launch[job["name"]] = base_now(job)
                 save_state(job, at_launch[job["name"]])
             r = sync(job)
             if r is None:
@@ -297,15 +335,15 @@ def main():
                     open(os.path.join(STORE, job["name"], "FAILED"), "w").write(now() + "\n")
                     log(job, "giving up after 3 relaunches; see log/runner.log")
                     finished.add(job["name"])
-            elif len(local_rds(job)) - at_launch[job["name"]] >= REFRESH:
-                old, gained = job["session"], len(local_rds(job)) - at_launch[job["name"]]
+            elif gained_since(job, at_launch[job["name"]]) >= REFRESH:
+                old, gained = job["session"], gained_since(job, at_launch[job["name"]])
                 job["session"] = other_session(job)
                 log(job, f"runtime {old} has saved {gained} replicates; refreshing on new runtime {job['session']}")
                 if setup_and_launch(job):
                     colab("stop", "-s", old, timeout=120)
-                    at_launch[job["name"]] = len(local_rds(job))
+                    at_launch[job["name"]] = base_now(job)
                     save_state(job, at_launch[job["name"]])
-                    log(job, f"refreshed: {job['session']} resumes from {at_launch[job['name']]} replicates; {old} stopped")
+                    log(job, f"refreshed: {job['session']} resumes from {len(at_launch[job['name']])} replicates; {old} stopped")
                 else:
                     colab("stop", "-s", job["session"], timeout=120)
                     job["session"] = old
