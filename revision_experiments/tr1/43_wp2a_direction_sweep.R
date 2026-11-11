@@ -122,7 +122,10 @@ stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
 # published comparison); the rerun after the index fix uses --smin=0.05, the
 # value of every real-data result in the revised manuscript.
 SMIN_ARG <- sub("^--smin=", "", grep("^--smin=", args, value = TRUE))
-args <- args[!(args %in% c("--summary", "--mark-not-run")) & !grepl("^--(tag|smin)=", args)]
+# --cell-timeout=<sec> sets the per-cell elapsed-time cap (default 480, the value
+# of every earlier run; "Inf" removes it).
+CELL_TIMEOUT_ARG <- sub("^--cell-timeout=", "", grep("^--cell-timeout=", args, value = TRUE))
+args <- args[!(args %in% c("--summary", "--mark-not-run")) & !grepl("^--(tag|smin|cell-timeout)=", args)]
 
 ALL_DATASETS <- c("hepatitis", "lymphography", "glass", "WBC", "vertebral", "ecoli", "stamps", "WDBC",
                    "pima", "shuffle", "vowels", "PenDigits", "waveform", "thyroid", "pageblocks", "wilt")
@@ -135,7 +138,8 @@ TIME_BUDGET <- if (length(args) >= 4 && nzchar(args[4])) as.numeric(args[4]) els
 S_MIN <- if (length(SMIN_ARG)) as.numeric(SMIN_ARG) else 0.0625   # min.cls of SU-/SUN-MCCD (see --smin above)
 stopifnot(is.finite(S_MIN), S_MIN >= 0, S_MIN < 1)
 MIN_CLS_METHODS <- c("SU-MCCD", "SUN-MCCD")
-CELL_TIMEOUT <- 480  # per-cell hard cap (s); large real sets can be slow
+CELL_TIMEOUT <- if (length(CELL_TIMEOUT_ARG)) as.numeric(CELL_TIMEOUT_ARG) else 480  # per-cell hard cap (s); large real sets can be slow
+stopifnot(!is.na(CELL_TIMEOUT), CELL_TIMEOUT > 0)
 
 OUT_CSV      <- here::here(sprintf("revision_experiments/results/tr1/wp2a_direction_sweep%s.csv", TAG))
 FINDINGS_MD  <- here::here(sprintf("revision_experiments/results/tr1/wp2a_direction_findings%s.md", TAG))
