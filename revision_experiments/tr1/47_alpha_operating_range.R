@@ -50,7 +50,13 @@ for (i in seq_len(nrow(grp))) {
   g   <- grp[i, ]
   sub <- ok[ok$dataset == g$dataset & ok$method == g$method, ]
   full <- summarise(sub)
-  oper <- summarise(sub[sub$alpha %in% c(0.01, 0.001), ])
+  o2 <- sub[sub$alpha %in% c(0.01, 0.001), ]
+  # RK groups: compare the two levels read from the same Monte Carlo table, the one the 1% run
+  # used, so that only alpha changes (TR1 audit E11, 2026-11-11). At d < 10 the sweep also holds
+  # a 0.1% run read from the separate 99.9% table, which this summary used to pool in as a third
+  # run. NN levels are separate table files by construction and are left as they are.
+  if (nrow(o2) && all(o2$variant == "RK")) o2 <- o2[o2$base_token %in% o2$base_token[o2$alpha == 0.01], ]
+  oper <- summarise(o2)
   if (is.null(full)) next
   rows[[length(rows) + 1]] <- data.frame(
     dataset = g$dataset, method = g$method, d = g$d,
