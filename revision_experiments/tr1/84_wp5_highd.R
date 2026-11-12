@@ -152,11 +152,15 @@ rk_degeneracy_row <- function(d) {
   if (file.exists(prod_path)) {
     path <- prod_path; source_tag <- "production table"
   } else if (file.exists(probe_path)) {
-    path <- probe_path; source_tag <- "probe table (niter=20)"
+    path <- probe_path; source_tag <- "probe table"
   }
   if (!is.na(path)) {
     e <- new.env(); load(path, envir = e)
     simul <- get("simul", envir = e)
+    # The iteration count is read from the table: the probe files were first written by
+    # 20-iteration probes and later overwritten in place by 200 (d=166) and 100 (d=274)
+    # iteration probes, so a fixed label was wrong.
+    if (source_tag == "probe table") source_tag <- sprintf("probe table (niter=%d)", nrow(simul$Kest.m))
     m <- simul$quan[[1]]
     frac <- mean(m == 0)
     extent <- nrow(m)
@@ -164,7 +168,8 @@ rk_degeneracy_row <- function(d) {
     source_tag <- "no table available at this dimension"
   }
   data.frame(d = d, quant_label = q, zero_frac = frac, extent = extent,
-             source = source_tag, file = if (is.na(path)) NA_character_ else path,
+             source = source_tag,
+             file = if (is.na(path)) NA_character_ else sub(paste0("^", REPO_ROOT, "/"), "", path, fixed = FALSE),
              stringsAsFactors = FALSE)
 }
 
