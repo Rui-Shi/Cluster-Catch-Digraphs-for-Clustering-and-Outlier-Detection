@@ -65,14 +65,21 @@ MODE_SUMMARY   <- any(args == "--summary")
 MODE_COST      <- any(args == "--cost")
 MODE_NNCMP     <- any(args == "--nncmp")
 args <- args[!args %in% c("--inventory", "--summary", "--cost", "--nncmp")]
+# --tag=_smin005 writes wp2a_alpha_sweep_smin005.csv etc.; --smin=<value> sets S_min of SU-/SUN-MCCD
+# (default 0.0625, the value of the untagged files; every real-data result of the paper uses 0.05).
+TAG <- sub("^--tag=", "", grep("^--tag=", args, value = TRUE)); TAG <- if (length(TAG)) TAG else ""
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+SMIN_ARG <- sub("^--smin=", "", grep("^--smin=", args, value = TRUE))
+args <- args[!grepl("^--(tag|smin)=", args)]
 
-S_MIN           <- 0.0625   # proportion of n, not a count (manuscript value)
+S_MIN           <- if (length(SMIN_ARG)) as.numeric(SMIN_ARG) else 0.0625   # proportion of n, not a count
+stopifnot(is.finite(S_MIN), S_MIN >= 0, S_MIN < 1)
 MIN_CLS_METHODS <- c("SU-MCCD", "SUN-MCCD")
 CELL_TIMEOUT    <- 900      # seconds; a cell over this is recorded as timed out
 
-OUT_CSV      <- here::here("revision_experiments/results/tr1/wp2a_alpha_sweep.csv")
-SUMMARY_CSV  <- here::here("revision_experiments/results/tr1/wp2a_alpha_summary.csv")
-FINDINGS_MD  <- here::here("revision_experiments/results/tr1/wp2a_alpha_findings.md")
+OUT_CSV      <- here::here(sprintf("revision_experiments/results/tr1/wp2a_alpha_sweep%s.csv", TAG))
+SUMMARY_CSV  <- here::here(sprintf("revision_experiments/results/tr1/wp2a_alpha_summary%s.csv", TAG))
+FINDINGS_MD  <- here::here(sprintf("revision_experiments/results/tr1/wp2a_alpha_findings%s.md", TAG))
 
 # The 12 distinct dimensions carried by the 16 real data sets.
 REAL_D <- c(5, 6, 7, 8, 9, 10, 12, 16, 18, 19, 21, 30)

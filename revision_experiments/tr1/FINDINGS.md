@@ -60,7 +60,7 @@ bounds, not results.
 | `SM-tab:WP4_Aggregate17`, `WP4_T2`, `WP4_Result1`, `WP4_Result2`, `WP4_mkNN`, `WP4_native`, `WP4_seeds` | The 17-method comparison, at contamination 0.1 and at the true rate; native labels; DIF/LUNAR seed spread | `81`, `82`, `83` | `wp4/wp4_metrics_main.csv`, `wp4/wp4_metrics_long.csv`, `wp4/scores/`, `wp4/WP4_FINDINGS.md` |
 | `SM-tab:stability` | Label changes and BA spread under perturbation | `45` | `wp2b_stability_summary_smin005.csv`, `wp2b_determinism_smin005.csv`, `wp2b_seed_stability_smin005.csv` |
 | `SM-sec:stability` (paragraph "Determinism and perturbations") | UN-MCCD and SUN-MCCD rerun on NND tables built from new random draws: 25 comparisons, labels unchanged except 2 of 1452 on vowels (UN-MCCD), cluster counts unchanged | `99` | `table_seed/table_seed_summary.csv`, `table_seed/table_seed_comparisons.csv`, `table_seed/table_seed_cells.csv`, `table_seed/tables.csv` |
-| `SM-tab:alpha_rk_real` | RK-based detectors over the alpha range | `42`, `46`, `47` | `wp2a_alpha_sweep.csv`, `wp2a_alpha_summary.csv`, `wp2a_alpha_operating_range.csv` |
+| `SM-tab:alpha_rk_real` | RK-based detectors over the alpha range | `42 --smin=0.05 --tag=_smin005`, `46`, `47 --tag=_smin005` | `wp2a_alpha_sweep_smin005.csv`, `wp2a_alpha_summary_smin005.csv`, `wp2a_alpha_operating_range_smin005.csv` (S_min = 0.05; the untagged files are the earlier run at 0.0625) |
 | `SM-tab:alpha_nn_real` | NND-based detectors, wilt and pageblocks | `50` | `wp2a_nn_alpha_bigsets.csv` |
 | `SM-tab:rk_degeneracy` | Share of zero RK critical values, d = 5-50 | `49` | `wp2a_rk_table_degeneracy.csv` |
 | `SM-tab:rk_behaviour` | RK-based detectors on a synthetic dimension grid | `49` | `wp2a_rk_saturation_summary.csv`, `wp2a_rk_saturation.csv` |

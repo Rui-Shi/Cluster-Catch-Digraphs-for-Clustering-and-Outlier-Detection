@@ -60,6 +60,12 @@ source(here::here("revision_experiments", "tr1", "wp0_mccd_methods.R"))
 args <- commandArgs(trailingOnly = TRUE)
 SUMMARY_ONLY <- any(args == "--summary")
 args <- args[args != "--summary"]
+# --tag=_smin005 writes wp2a_tolerance_sweep_smin005.csv and its summary; --smin=<value> sets S_min of
+# SU-/SUN-MCCD (default 0.0625, the value of the untagged files; the paper's real-data value is 0.05).
+TAG <- sub("^--tag=", "", grep("^--tag=", args, value = TRUE)); TAG <- if (length(TAG)) TAG else ""
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+SMIN_ARG <- sub("^--smin=", "", grep("^--smin=", args, value = TRUE))
+args <- args[!grepl("^--(tag|smin)=", args)]
 PROBE_AT <- which(args == "--probe")
 PROBE_ARGS <- if (length(PROBE_AT)) args[PROBE_AT + 1:2] else NULL
 if (length(PROBE_AT)) args <- args[-(PROBE_AT + 0:2)]
@@ -72,11 +78,12 @@ TOLS     <- if (length(args) >= 3 && nzchar(args[3])) as.numeric(strsplit(args[3
               c(1, 0.1, 0.01, 0.001)
 
 REF_TOL      <- 0.01      # production reference
-S_MIN        <- 0.0625    # proportion of n, not a count (see 28_regen_final.R)
+S_MIN        <- if (length(SMIN_ARG)) as.numeric(SMIN_ARG) else 0.0625   # proportion of n, not a count
+stopifnot(is.finite(S_MIN), S_MIN >= 0, S_MIN < 1)
 CELL_TIMEOUT <- 300       # seconds; a cell over this is recorded as timed out
 
-OUT_CSV     <- here::here("revision_experiments/results/tr1/wp2a_tolerance_sweep.csv")
-SUMMARY_CSV <- here::here("revision_experiments/results/tr1/wp2a_tolerance_summary.csv")
+OUT_CSV     <- here::here(sprintf("revision_experiments/results/tr1/wp2a_tolerance_sweep%s.csv", TAG))
+SUMMARY_CSV <- here::here(sprintf("revision_experiments/results/tr1/wp2a_tolerance_summary%s.csv", TAG))
 
 MIN_CLS_METHODS <- c("SU-MCCD", "SUN-MCCD")
 
