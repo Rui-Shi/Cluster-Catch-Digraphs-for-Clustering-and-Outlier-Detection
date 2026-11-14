@@ -61,7 +61,7 @@ bounds, not results.
 `tr1/section5_cells.csv` has one row per printed value (3228): table unit,
 setting, d, level, method, metric, printed value, and its source:
 
-- `rerun_csv` (2774): a per-replicate file, its block and replicate count,
+- `rerun_csv` (2776): a per-replicate file, its block and replicate count,
   and the command that writes it. `sim_replicates/<driver path>.csv` is
   written by `100_rerun_driver.R`, which runs the driver's own code and
   data and keeps one row per replicate (`block`, `rep`, `smin` and the
@@ -74,7 +74,7 @@ setting, d, level, method, metric, printed value, and its source:
   (`102_colab_orchestrator.py` on Colab, `--rep-from` locally) and merged.
 - `original_run_output` (14): a SLURM log or rendered `.html` of the
   original cluster runs.
-- `as_published` (440, all in the Neyman-Scott tables: the five baselines
+- `as_published` (438, all in the Neyman-Scott tables: the five baselines
   and the proposed-method cells that were not rerun): values of the
   original runs, printed as they were.
 
@@ -82,7 +82,7 @@ A value is the mean over replicates of the per-replicate metric, rounded
 half up to three decimals; in the Neyman-Scott tables BA is the average of
 the printed TPR and TNR. `python revision_experiments/tr1/104_section5_check.py`
 recomputes every `rerun_csv` value and checks replicate counts and S_min:
-2774 of 2774 reproduced.
+2776 of 2776 reproduced.
 
 ## 2. Supplementary material
 
