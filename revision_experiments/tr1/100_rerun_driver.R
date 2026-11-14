@@ -25,7 +25,7 @@
 # levels in one file, one block each). Data generation, seeds, settings, the
 # detector and the count function are the driver's own.
 #
-# Output: revision_experiments/results/tr1/rerun_fixidx/<driver path without .R>.csv
+# Output: revision_experiments/results/tr1/sim_replicates/<driver path without .R>.csv
 #         and <same>.done (written when every block is complete).
 # Usage:  Rscript revision_experiments/tr1/100_rerun_driver.R --driver=<path from repo root> [--cores=24] [--chunk=48]
 #         [--smin-rule=half] [--reps=<N>] [--outdir=<absolute folder>]; run from the repository root.
@@ -58,7 +58,7 @@ stopifnot(.RR$SMIN_RULE %in% c("none", "half"))
 .RR$abs   <- grepl("^([A-Za-z]:|/)", DRIVER)          # an absolute path is for tests of a copied driver
 .RR$path  <- if (.RR$abs) DRIVER else here::here(DRIVER)
 stopifnot(file.exists(.RR$path))
-.RR$outdir <- arg("outdir", here::here("revision_experiments/results/tr1/rerun_fixidx"))   # absolute path
+.RR$outdir <- arg("outdir", here::here("revision_experiments/results/tr1/sim_replicates"))   # absolute path
 .RR$out   <- file.path(.RR$outdir, sub("\\.R$", ".csv", if (.RR$abs) basename(DRIVER) else DRIVER))
 .RR$REPS  <- arg("reps", NULL)
 if (!is.null(.RR$REPS)) { .RR$REPS <- as.integer(.RR$REPS); stopifnot(is.finite(.RR$REPS), .RR$REPS >= 1L) }

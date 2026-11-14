@@ -9,7 +9,7 @@ appended to the progress file.
 
 Usage (from the repository root):
   python revision_experiments/tr1/100b_rerun_queue.py <queue file> [--rscript=<path to Rscript>]
-Outputs: revision_experiments/results/tr1/rerun_fixidx/_logs/<job>.log and _progress.tsv
+Outputs: revision_experiments/results/tr1/sim_replicates/_logs/<job>.log and _progress.tsv
 """
 import hashlib
 import os
@@ -19,7 +19,7 @@ import sys
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "revision_experiments", "results", "tr1", "rerun_fixidx")
+OUT = os.path.join(ROOT, "revision_experiments", "results", "tr1", "sim_replicates")
 LOGS = os.path.join(OUT, "_logs")
 PROGRESS = os.path.join(OUT, "_progress.tsv")
 
