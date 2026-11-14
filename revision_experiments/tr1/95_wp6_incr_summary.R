@@ -12,17 +12,18 @@
 # d = 10 sweep for the slopes. It also summarizes the ascending-vs-descending
 # timing of 96_wp6_direction_timing.R.
 #
-# Reads:  results/tr1/wp6_incr/94_ab_raw.csv, 96_direction_raw.csv,
+# Reads:  results/tr1/wp6_incr/94_ab_raw.csv, 96_direction_raw_fixidx.csv,
 #         and (table-load column only) wp6_incr/91_wp6_runtime_{n,d}.csv
 # Writes: results/tr1/wp6_incr/95_ab_runtime_n.csv   (d = 10 sweep)
 #         results/tr1/wp6_incr/95_ab_runtime_d.csv   (n = 500 sweep)
 #         results/tr1/wp6_incr/95_ab_slope.csv
-#         results/tr1/wp6_incr/95_direction_summary.csv
+#         results/tr1/wp6_incr/95_direction_summary_fixidx.csv
 # Usage:  Rscript revision_experiments/tr1/95_wp6_incr_summary.R
 
-#         --tag=_fixidx summarizes only the direction timing of the rerun after
-#         the descending-search index fix (96_direction_raw_fixidx.csv ->
-#         95_direction_summary_fixidx.csv) and leaves the 95_ab_* files alone.
+#         The direction timing is that of 96_wp6_direction_timing.R --tag=_fixidx
+#         (after the descending-search index fix, ff343d6). --tag=<suffix>
+#         summarizes only the direction timing of 96_direction_raw<suffix>.csv
+#         and leaves the 95_ab_* files alone.
 
 suppressPackageStartupMessages(library(here))
 DIR <- here::here("revision_experiments/results/tr1/wp6_incr")
@@ -97,7 +98,7 @@ slope <- do.call(rbind, lapply(c("UN-MCCD", "SUN-MCCD"), function(m) {
 }))
 write.csv(slope, file.path(DIR, "95_ab_slope.csv"), row.names = FALSE)
 
-dr <- read.csv(file.path(DIR, "96_direction_raw.csv"), stringsAsFactors = FALSE)
+dr <- read.csv(file.path(DIR, "96_direction_raw_fixidx.csv"), stringsAsFactors = FALSE)
 keys <- unique(dr[, c("method", "n", "d", "direction")])
 dsum <- do.call(rbind, lapply(seq_len(nrow(keys)), function(i) {
   k <- keys[i, ]
@@ -105,7 +106,7 @@ dsum <- do.call(rbind, lapply(seq_len(nrow(keys)), function(i) {
   data.frame(k, n_reps = nrow(g), median_time_s = stats::median(g$time_s),
              cv_time = cv(g$time_s), median_mem_delta_mb = stats::median(g$mem_delta_mb))
 }))
-write.csv(dsum, file.path(DIR, "95_direction_summary.csv"), row.names = FALSE)
+write.csv(dsum, file.path(DIR, "95_direction_summary_fixidx.csv"), row.names = FALSE)
 
 fmt <- function(df) print(format(df, digits = 4), row.names = FALSE)
 cat("== d = 10 sweep\n"); fmt(agg_n)

@@ -1,0 +1,5 @@
+"method","n","d","direction","n_reps","median_time_s","cv_time","median_mem_delta_mb"
+"UN-MCCD",500,10,"ascend",10,0.965,0.100700486925037,90.3
+"UN-MCCD",500,10,"descend",10,4.915,0.0264037698039561,90.3
+"SUN-MCCD",500,10,"ascend",10,2.1,0.182232717860815,90.4
+"SUN-MCCD",500,10,"descend",10,6.085,0.0660044222326114,90.4

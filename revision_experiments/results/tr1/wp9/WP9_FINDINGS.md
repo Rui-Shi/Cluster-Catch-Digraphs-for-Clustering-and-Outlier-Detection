@@ -35,22 +35,22 @@ given (setting, rep)).
 | uniform_d3 | stat_mean | 0.999 / 0.010 | 0.9980 / 0.0065 | 0.9985 / 0.0059 | 0.9924 / 0.0230 | 2 / 0 | 0.594 / 0.070 | 0 |
 | uniform_d3 | stat_median | 0.999 / 0.010 | 0.9991 / 0.0029 | 0.9991 / 0.0052 | 0.9959 / 0.0131 | 2 / 0 | 0.640 / 0.078 | 0 |
 | uniform_d3 | centre_off | 0.999 / 0.010 | 0.9983 / 0.0050 | 0.9986 / 0.0055 | 0.9929 / 0.0189 | 2 / 0 | 0.537 / 0.075 | 0 |
-| uniform_d3 | direction_descend | 0.994 / 0.028 | 1.0000 / 0.0000 | 0.9970 / 0.0139 | 0.9951 / 0.0229 | 2 / 0 | 0.661 / 0.088 | 0 |
+| uniform_d3 | direction_descend | 0.994 / 0.028 | 1.0000 / 0.0000 | 0.9970 / 0.0139 | 0.9951 / 0.0229 | 2 / 0 | 0.691 / 0.090 | 0 |
 | uniform_d10 | stock | 1.000 / 0.000 | 0.9986 / 0.0028 | 0.9993 / 0.0014 | 0.9947 / 0.0102 | 2 / 0 | 0.982 / 0.124 | 0 |
 | uniform_d10 | stat_mean | 1.000 / 0.000 | 0.9984 / 0.0031 | 0.9992 / 0.0015 | 0.9940 / 0.0112 | 2 / 0 | 0.985 / 0.124 | 0 |
 | uniform_d10 | stat_median | 1.000 / 0.000 | 0.9991 / 0.0023 | 0.9996 / 0.0011 | 0.9967 / 0.0083 | 2 / 0 | 1.018 / 0.128 | 0 |
 | uniform_d10 | centre_off | 1.000 / 0.000 | 0.9983 / 0.0037 | 0.9991 / 0.0018 | 0.9936 / 0.0133 | 2 / 0 | 0.958 / 0.122 | 0 |
-| uniform_d10 | direction_descend | 1.000 / 0.000 | 0.9986 / 0.0030 | 0.9993 / 0.0015 | 0.9949 / 0.0109 | 2 / 0 | 0.974 / 0.125 | 0 |
+| uniform_d10 | direction_descend | 1.000 / 0.000 | 0.9986 / 0.0032 | 0.9993 / 0.0016 | 0.9950 / 0.0115 | 2 / 0 | 0.973 / 0.125 | 0 |
 | gaussian_d3 | stock | 1.000 / 0.000 | 0.9541 / 0.0304 | 0.9770 / 0.0152 | 0.8595 / 0.0775 | 2 / 0 | 0.413 / 0.050 | 0 |
 | gaussian_d3 | stat_mean | 1.000 / 0.000 | 0.9638 / 0.0225 | 0.9819 / 0.0113 | 0.8843 / 0.0634 | 2 / 0 | 0.433 / 0.054 | 0 |
 | gaussian_d3 | stat_median | 1.000 / 0.000 | 0.9683 / 0.0246 | 0.9842 / 0.0123 | 0.8985 / 0.0673 | 2 / 0 | 0.447 / 0.056 | 0 |
 | gaussian_d3 | centre_off | 1.000 / 0.000 | 0.9496 / 0.0333 | 0.9748 / 0.0167 | 0.8488 / 0.0841 | 2 / 0 | 0.405 / 0.053 | 0 |
-| gaussian_d3 | direction_descend | 1.000 / 0.000 | 0.9804 / 0.0147 | 0.9902 / 0.0074 | 0.9335 / 0.0459 | 2 / 0 | 0.461 / 0.066 | 0 |
+| gaussian_d3 | direction_descend | 1.000 / 0.000 | 0.9816 / 0.0130 | 0.9908 / 0.0065 | 0.9370 / 0.0417 | 2 / 0 | 0.488 / 0.066 | 0 |
 | gaussian_d10 | stock | 1.000 / 0.000 | 0.9251 / 0.0351 | 0.9626 / 0.0176 | 0.7870 / 0.0749 | 2 / 0 | 0.678 / 0.083 | 0 |
 | gaussian_d10 | stat_mean | 1.000 / 0.000 | 0.9284 / 0.0343 | 0.9642 / 0.0171 | 0.7946 / 0.0754 | 2 / 0 | 0.680 / 0.083 | 0 |
 | gaussian_d10 | stat_median | 1.000 / 0.000 | 0.9404 / 0.0303 | 0.9702 / 0.0151 | 0.8228 / 0.0730 | 2 / 0 | 0.701 / 0.086 | 0 |
 | gaussian_d10 | centre_off | 1.000 / 0.000 | 0.9170 / 0.0386 | 0.9585 / 0.0193 | 0.7699 / 0.0807 | 2 / 0 | 0.669 / 0.082 | 0 |
-| gaussian_d10 | direction_descend | 1.000 / 0.000 | 0.9493 / 0.0268 | 0.9747 / 0.0134 | 0.8448 / 0.0670 | 2 / 0 | 0.641 / 0.083 | 0 |
+| gaussian_d10 | direction_descend | 1.000 / 0.000 | 0.9482 / 0.0272 | 0.9741 / 0.0136 | 0.8420 / 0.0677 | 2 / 0 | 0.634 / 0.081 | 0 |
 
 Full CSVs: `wp9_ablation.csv` (2000 rows, one per cell) and
 `wp9_ablation_summary.csv` (this table, machine-readable, with the
@@ -73,18 +73,18 @@ below / above stock; "equal" counts ties.
 | uniform_d10 | stat_mean | 0.000106 | 4/2/94 | 0.000769 | 4/2/94 |
 | uniform_d10 | stat_median | -0.000265 | 6/14/80 | -0.001946 | 6/14/80 |
 | uniform_d10 | centre_off | 0.000159 | 16/14/70 | 0.001110 | 16/14/70 |
-| uniform_d10 | direction_descend | -0.0000265 | 13/15/72 | -0.000212 | 13/15/72 |
+| uniform_d10 | direction_descend | -0.0000265 | 9/12/79 | -0.000226 | 9/12/79 |
 | gaussian_d3 | stat_mean | -0.004868 | 11/54/35 | -0.024800 | 11/54/35 |
 | gaussian_d3 | stat_median | -0.007116 | 8/66/26 | -0.038982 | 8/66/26 |
 | gaussian_d3 | centre_off | 0.002222 | 40/29/31 | 0.010741 | 40/29/31 |
-| gaussian_d3 | direction_descend | -0.013174 | 5/85/10 | -0.073914 | 5/85/10 |
+| gaussian_d3 | direction_descend | -0.013783 | 5/86/9 | -0.077465 | 5/86/9 |
 | gaussian_d10 | stat_mean | -0.001640 | 6/20/74 | -0.007527 | 6/20/74 |
 | gaussian_d10 | stat_median | -0.007619 | 18/62/20 | -0.035723 | 18/62/20 |
 | gaussian_d10 | centre_off | 0.004074 | 48/27/25 | 0.017120 | 48/27/25 |
-| gaussian_d10 | direction_descend | -0.012090 | 12/73/15 | -0.057772 | 12/73/15 |
+| gaussian_d10 | direction_descend | -0.011534 | 11/72/17 | -0.054939 | 11/72/17 |
 
-Full table: `wp9_paired_diff.csv` (in this directory; regenerate from
-`wp9_ablation.csv` with the same rep-merge logic if needed).
+Full table: `wp9_paired_diff.csv` (in this directory), written by
+`89_wp9_ablation.R --summarize` from `wp9_ablation.csv`.
 
 ## Plain reading
 
@@ -112,14 +112,14 @@ Full table: `wp9_paired_diff.csv` (in this directory; regenerate from
 
 - **Search direction (`ascend` vs `descend`).** In the uniform settings
   the paired differences are under 0.002 in absolute mean. In the Gaussian
-  settings `direction_descend` differs from `stock` by -0.0132 BA /
-  -0.0739 F2 (d=3) and -0.0121 BA / -0.0578 F2 (d=10), with the variant
-  above stock in 85/100 (d=3) and 73/100 (d=10) reps on F2 — the largest
+  settings `direction_descend` differs from `stock` by -0.0138 BA /
+  -0.0775 F2 (d=3) and -0.0115 BA / -0.0549 F2 (d=10), with the variant
+  above stock in 86/100 (d=3) and 72/100 (d=10) reps on F2 — the largest
   magnitude of the three toggles.
 
 - **Mechanism visibility.** `mean_radius` differs across all 5 variants at
   every one of the 4 settings (e.g. uniform_d3: stock 0.571, stat_mean
-  0.594, stat_median 0.640, centre_off 0.537, direction_descend 0.661),
+  0.594, stat_median 0.640, centre_off 0.537, direction_descend 0.691),
   confirming each toggle changes the constructed balls, not only the
   downstream score. `n_clusters` is 2 with sd 0 in all 20 (setting,
   variant) cells — every method finds the 2 generated clusters in every
@@ -128,7 +128,7 @@ Full table: `wp9_paired_diff.csv` (in this directory; regenerate from
 - **Pattern across toggles.** All three toggles show near-zero paired
   differences in the uniform settings and larger, directionally consistent
   differences in the Gaussian settings, in this rank order by F2 magnitude
-  in the Gaussian settings: search direction (-0.058 to -0.074) > NND
+  in the Gaussian settings: search direction (-0.055 to -0.077) > NND
   statistic, median (-0.036 to -0.039) > NND statistic, mean (-0.008 to
   -0.025) > centre removal (+0.011 to +0.017). The three components that
   move the score at all in this design are the ones separating `both` from

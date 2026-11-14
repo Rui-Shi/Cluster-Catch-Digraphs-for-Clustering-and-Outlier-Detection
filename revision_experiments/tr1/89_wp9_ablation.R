@@ -24,7 +24,8 @@
 #
 #   Rscript 89_wp9_ablation.R --summarize
 #       Builds results/tr1/wp9/wp9_ablation_summary.csv (mean/sd over reps
-#       per setting x variant) from wp9_ablation.csv.
+#       per setting x variant) and wp9_paired_diff.csv (stock minus variant,
+#       paired by replicate) from wp9_ablation.csv.
 #
 # NOTE: this driver was written and smoke-tested by the WP9 author; the FULL
 # (--run) grid is NOT executed in this session -- only --smoke and parse()
@@ -42,10 +43,12 @@ OUT_CSV     <- file.path(RESDIR, "wp9_ablation.csv")
 SMOKE_CSV   <- file.path(SMOKE_DIR, "wp9_ablation_smoke.csv")
 SUMMARY_CSV <- file.path(RESDIR, "wp9_ablation_summary.csv")
 
-# Rerun after the descending-search index fix (ff343d6): --tag=_fixidx writes
-# wp9_ablation_fixidx.csv and wp9_ablation_summary_fixidx.csv, so the published
-# files stay as they are; --variants=direction_descend restricts --run to the
-# variants listed (comma-separated; default: all five).
+# --tag=<suffix> writes wp9_ablation<suffix>.csv and the summaries with that
+# suffix; --variants=direction_descend restricts --run to the variants listed
+# (comma-separated; default: all five). The direction_descend rows of
+# wp9_ablation.csv come from such a run with the descending-search index fix
+# (ff343d6): --run --variants=direction_descend --tag=_fixidx, whose 400 rows
+# replaced the earlier ones of that variant (same settings, seeds and reps).
 .args0 <- commandArgs(trailingOnly = TRUE)
 .named <- function(nm, default) {
   h <- grep(paste0("^--", nm, "="), .args0, value = TRUE)
@@ -55,6 +58,7 @@ TAG <- .named("tag", "")
 stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
 OUT_CSV     <- file.path(RESDIR, sprintf("wp9_ablation%s.csv", TAG))
 SUMMARY_CSV <- file.path(RESDIR, sprintf("wp9_ablation_summary%s.csv", TAG))
+PAIRED_CSV  <- file.path(RESDIR, sprintf("wp9_paired_diff%s.csv", TAG))
 RUN_VARIANTS <- .named("variants", NA_character_)
 
 MIN_CLS  <- 0.05     # S_min, CLAUDE.md's current constant (WP2c)
@@ -272,6 +276,29 @@ do_summarize <- function() {
   S <- do.call(rbind, rows)
   write.csv(S, SUMMARY_CSV, row.names = FALSE)
   cat(sprintf("wrote %s (%d rows)\n", SUMMARY_CSV, nrow(S)))
+
+  # paired differences, stock minus variant, matched by replicate (the same
+  # seed, so the same data set); a replicate counts as equal when the two values
+  # agree to 10 decimals
+  cnt <- function(s, v) { s <- round(s, 10); v <- round(v, 10)
+                          c(sum(v < s), sum(v > s), sum(v == s)) }
+  P <- list()
+  for (sid in unique(df$setting_id)) {
+    st <- df[df$setting_id == sid & df$variant_id == "stock", ]
+    for (vid in setdiff(unique(df$variant_id[df$setting_id == sid]), "stock")) {
+      v <- df[df$setting_id == sid & df$variant_id == vid, ]
+      m <- merge(st, v, by = "rep", suffixes = c(".s", ".v"))
+      cb <- cnt(m$BA.s, m$BA.v); cf <- cnt(m$F2.s, m$F2.v)
+      P[[length(P) + 1]] <- data.frame(setting_id = sid, variant_id = vid,
+        BA_diff_mean = mean(m$BA.s - m$BA.v), BA_variant_worse = cb[1],
+        BA_variant_better = cb[2], BA_equal = cb[3],
+        F2_diff_mean = mean(m$F2.s - m$F2.v), F2_variant_worse = cf[1],
+        F2_variant_better = cf[2], F2_equal = cf[3], stringsAsFactors = FALSE)
+    }
+  }
+  P <- do.call(rbind, P)
+  write.csv(P, PAIRED_CSV, row.names = FALSE)
+  cat(sprintf("wrote %s (%d rows)\n", PAIRED_CSV, nrow(P)))
   invisible(S)
 }
 

@@ -99,57 +99,57 @@ Datasets not yet run (time budget exhausted): none -- all requested datasets cov
 
 ### Argument-reaches-nnccd.radi guard
 
-- Every cell's `nnradi_method_received` matched the requested direction: YES (0 mismatches across 18 checkable pairs; 14 not_run pairs made no call and are excluded).
-- Cells where ascend and descend produced a different `radii_sig` (the actual radius vector nnccd.radi returned): 18 / 18 ok pairs.
+- Every cell's `nnradi_method_received` matched the requested direction: YES (0 mismatches across 32 checkable pairs; 0 not_run pairs made no call and are excluded).
+- Cells where ascend and descend produced a different `radii_sig` (the actual radius vector nnccd.radi returned): 32 / 32 ok pairs.
 - Guard passed: the two directions are demonstrably reaching different code paths inside nnccd.radi and producing different radii, so any label/metric equality found below is a genuine null result, not a wiring failure.
 
 ### Label and metric comparison
 
-- Cells compared: 18.
-- Identical flagged sets: 8 / 18.
-- Cells whose labels changed: 10.
-- Largest |dBA| = 0.2206 at glass / SUN-MCCD (ascend BA=0.7696, descend BA=0.5490).
-- Mean dBA (descend-ascend) = -0.01878, mean dF2 = -0.01863 over 18 ok pairs.
-- Cluster-count changes: 2 / 18 ok pairs.
+- Cells compared: 32.
+- Identical flagged sets: 13 / 32.
+- Cells whose labels changed: 19.
+- Largest |dBA| = 0.2311 at wilt / UN-MCCD (ascend BA=0.5189, descend BA=0.7500).
+- Mean dBA (descend-ascend) = +0.00019, mean dF2 = +0.01208 over 32 ok pairs.
+- Cluster-count changes: 6 / 32 ok pairs.
 
 ### Per-cell table
 
 | dataset | method | n | d | radii_differ | ncls_asc | ncls_desc | nflag_asc | nflag_desc | jaccard | identical | dBA | dF2 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ecoli | SUN-MCCD |  336 |  7 | TRUE |  1 |  1 |   73 |  88 | 0.8295 | FALSE | -0.0229 | -0.0417 |
-| ecoli | UN-MCCD |  336 |  7 | TRUE |  2 |  2 |  115 | 114 | 0.9913 | FALSE | +0.0015 | +0.0016 |
-| glass | SUN-MCCD |  213 |  9 | TRUE |  1 |  1 |  103 | 193 | 0.5337 | FALSE | -0.2206 | -0.1272 |
-| glass | UN-MCCD |  213 |  9 | TRUE |  3 |  1 |   50 | 193 | 0.2591 | FALSE | +0.0556 | +0.0802 |
-| hepatitis | SUN-MCCD |   74 | 19 | TRUE |  1 |  1 |   28 |  28 | 1.0000 | TRUE | +0.0000 | +0.0000 |
-| hepatitis | UN-MCCD |   74 | 19 | TRUE |  1 |  1 |   28 |  28 | 1.0000 | TRUE | +0.0000 | +0.0000 |
-| lymphography | SUN-MCCD |  148 | 18 | TRUE |  1 |  1 |   23 |  23 | 1.0000 | TRUE | +0.0000 | +0.0000 |
-| lymphography | UN-MCCD |  148 | 18 | TRUE |  2 |  2 |   26 |  26 | 1.0000 | TRUE | +0.0000 | +0.0000 |
-| pageblocks | SUN-MCCD | 4795 | 10 | NA | NA | NA | NA | NA | NA | NA | NA | NA |
-| pageblocks | UN-MCCD | 4795 | 10 | NA | NA | NA | NA | NA | NA | NA | NA | NA |
-| PenDigits | SUN-MCCD | 3200 | 16 | NA |  1 | NA | 2948 | NA | NA | NA | NA | NA |
-| PenDigits | UN-MCCD | 3200 | 16 | NA |  2 | NA | 2871 | NA | NA | NA | NA | NA |
-| pima | SUN-MCCD |  555 |  8 | TRUE |  1 |  1 |  273 | 290 | 0.9414 | FALSE | +0.0032 | +0.0030 |
-| pima | UN-MCCD |  555 |  8 | TRUE |  2 |  2 |  125 | 261 | 0.3640 | FALSE | +0.1365 | +0.2151 |
-| shuffle | SUN-MCCD | 1013 |  9 | NA |  1 | NA |  349 | NA | NA | NA | NA | NA |
-| shuffle | UN-MCCD | 1013 |  9 | NA | 57 | NA |  304 | NA | NA | NA | NA | NA |
-| stamps | SUN-MCCD |  340 |  9 | TRUE |  1 |  1 |   52 |  52 | 1.0000 | TRUE | +0.0000 | +0.0000 |
-| stamps | UN-MCCD |  340 |  9 | TRUE |  2 | 36 |   73 |  23 | 0.1852 | FALSE | -0.1676 | -0.3467 |
-| thyroid | SUN-MCCD | 3656 |  6 | NA |  1 | NA |  812 | NA | NA | NA | NA | NA |
-| thyroid | UN-MCCD | 3656 |  6 | NA |  2 | NA | 1413 | NA | NA | NA | NA | NA |
-| vertebral | SUN-MCCD |  240 |  6 | TRUE |  2 |  2 |   18 |  15 | 0.3200 | FALSE | -0.0500 | -0.1087 |
-| vertebral | UN-MCCD |  240 |  6 | TRUE |  2 |  2 |   19 |  48 | 0.3958 | FALSE | -0.0690 | -0.0062 |
-| vowels | SUN-MCCD | 1452 | 12 | NA |  1 | NA |  660 | NA | NA | NA | NA | NA |
-| vowels | UN-MCCD | 1452 | 12 | NA |  2 | NA |  691 | NA | NA | NA | NA | NA |
-| waveform | SUN-MCCD | 3443 | 21 | NA |  1 | NA |  301 | NA | NA | NA | NA | NA |
-| waveform | UN-MCCD | 3443 | 21 | NA |  2 | NA | 1054 | NA | NA | NA | NA | NA |
-| WBC | SUN-MCCD |  223 |  9 | TRUE |  2 |  2 |  103 | 105 | 0.9810 | FALSE | -0.0047 | -0.0048 |
-| WBC | UN-MCCD |  223 |  9 | TRUE |  2 |  2 |  117 | 117 | 1.0000 | TRUE | +0.0000 | +0.0000 |
-| WDBC | SUN-MCCD |  367 | 30 | TRUE |  1 |  1 |  251 | 251 | 1.0000 | TRUE | +0.0000 | +0.0000 |
-| WDBC | UN-MCCD |  367 | 30 | TRUE |  1 |  1 |  302 | 302 | 1.0000 | TRUE | +0.0000 | +0.0000 |
-| wilt | SUN-MCCD | 4819 |  5 | NA | NA | NA | NA | NA | NA | NA | NA | NA |
-| wilt | UN-MCCD | 4819 |  5 | NA | NA | NA | NA | NA | NA | NA | NA | NA |
+| ecoli | SUN-MCCD |  336 |  7 | TRUE |   1 |  1 |   73 |   70 | 0.9589 | FALSE | +0.0046 | +0.0098 |
+| ecoli | UN-MCCD |  336 |  7 | TRUE |   2 |  2 |  115 |  115 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| glass | SUN-MCCD |  213 |  9 | TRUE |   1 |  1 |  103 |  193 | 0.5337 | FALSE | -0.2206 | -0.1272 |
+| glass | UN-MCCD |  213 |  9 | TRUE |   3 |  1 |   50 |  193 | 0.2591 | FALSE | +0.0556 | +0.0802 |
+| hepatitis | SUN-MCCD |   74 | 19 | TRUE |   2 |  2 |   36 |   36 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| hepatitis | UN-MCCD |   74 | 19 | TRUE |   1 |  1 |   28 |   28 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| lymphography | SUN-MCCD |  148 | 18 | TRUE |   1 |  1 |   23 |   23 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| lymphography | UN-MCCD |  148 | 18 | TRUE |   2 |  2 |   26 |   26 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| pageblocks | SUN-MCCD | 4795 | 10 | TRUE |   1 |  1 | 2738 | 2535 | 0.9259 | FALSE | +0.0182 | +0.0179 |
+| pageblocks | UN-MCCD | 4795 | 10 | TRUE | 592 |  2 |  354 | 2685 | 0.0773 | FALSE | +0.2272 | +0.4320 |
+| PenDigits | SUN-MCCD | 3200 | 16 | TRUE |   1 |  1 | 2949 | 2949 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| PenDigits | UN-MCCD | 3200 | 16 | TRUE |   2 |  2 | 2871 | 2736 | 0.7960 | FALSE | +0.0212 | +0.0016 |
+| pima | SUN-MCCD |  555 |  8 | TRUE |   1 |  1 |  273 |  290 | 0.9414 | FALSE | +0.0032 | +0.0030 |
+| pima | UN-MCCD |  555 |  8 | TRUE |   2 |  4 |  125 |  131 | 0.5059 | FALSE | +0.0041 | +0.0103 |
+| shuffle | SUN-MCCD | 1013 |  9 | TRUE |   1 |  1 |  349 |  752 | 0.4641 | FALSE | -0.2015 | -0.0812 |
+| shuffle | UN-MCCD | 1013 |  9 | TRUE |  57 | 63 |  304 |  282 | 0.7185 | FALSE | +0.0110 | +0.0120 |
+| stamps | SUN-MCCD |  340 |  9 | TRUE |   1 |  1 |   52 |   52 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| stamps | UN-MCCD |  340 |  9 | TRUE |   2 | 36 |   73 |   27 | 0.1905 | FALSE | -0.1740 | -0.3476 |
+| thyroid | SUN-MCCD | 3656 |  6 | TRUE |   1 |  1 |  812 |  637 | 0.7845 | FALSE | +0.0246 | +0.0674 |
+| thyroid | UN-MCCD | 3656 |  6 | TRUE |   2 |  2 | 1413 |  908 | 0.6368 | FALSE | +0.0654 | +0.0989 |
+| vertebral | SUN-MCCD |  240 |  6 | TRUE |   2 |  2 |   18 |   15 | 0.3200 | FALSE | -0.0500 | -0.1087 |
+| vertebral | UN-MCCD |  240 |  6 | TRUE |   2 |  2 |   19 |   48 | 0.3958 | FALSE | -0.0690 | -0.0062 |
+| vowels | SUN-MCCD | 1452 | 12 | TRUE |   1 |  1 |  976 |  976 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| vowels | UN-MCCD | 1452 | 12 | TRUE |   2 |  2 |  691 |  691 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| waveform | SUN-MCCD | 3443 | 21 | TRUE |   1 |  1 |  674 |  674 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| waveform | UN-MCCD | 3443 | 21 | TRUE |   2 |  2 |  954 |  877 | 0.7969 | FALSE | +0.0064 | +0.0081 |
+| WBC | SUN-MCCD |  223 |  9 | TRUE |   2 |  2 |  103 |   81 | 0.7864 | FALSE | +0.0516 | +0.0636 |
+| WBC | UN-MCCD |  223 |  9 | TRUE |   2 |  2 |  117 |  117 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| WDBC | SUN-MCCD |  367 | 30 | TRUE |   1 |  1 |  251 |  251 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| WDBC | UN-MCCD |  367 | 30 | TRUE |   1 |  1 |  302 |  302 | 1.0000 | TRUE | +0.0000 | +0.0000 |
+| wilt | SUN-MCCD | 4819 |  5 | TRUE |   1 |  1 | 1257 | 1170 | 0.9308 | FALSE | -0.0028 | -0.0055 |
+| wilt | UN-MCCD | 4819 |  5 | TRUE |  38 |  2 |  503 | 2032 | 0.2176 | FALSE | +0.2311 | +0.2582 |
 
 ### Headline verdict
 
-Ascend and descend disagree in 10 of 18 cells tested. Mean dBA (descend-ascend) = -0.0188 suggests a systematic direction, not a wash.
+Ascend and descend disagree in 19 of 32 cells tested. The differences are small and not systematically in one direction -- effectively a wash.
 

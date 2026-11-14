@@ -22,8 +22,9 @@
 # Read-only. Writes one summary CSV.
 
 suppressMessages(library(here))
-# --tag=_fixidx reads and writes the files of the rerun after the
-# descending-search index fix (ff343d6); untagged files are the published ones.
+# --tag=<suffix> reads wp2a_direction_sweep<suffix>.csv and writes
+# wp2a_direction_summary<suffix>.csv. The reported comparison is --tag=_fixidx16:
+# all sixteen data sets, run after the descending-search index fix (ff343d6).
 TAG <- sub("^--tag=", "", grep("^--tag=", commandArgs(trailingOnly = TRUE), value = TRUE))
 TAG <- if (length(TAG)) TAG else ""
 stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))

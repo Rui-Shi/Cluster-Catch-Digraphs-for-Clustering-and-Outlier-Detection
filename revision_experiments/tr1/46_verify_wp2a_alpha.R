@@ -33,8 +33,14 @@ suppressMessages(library(here))
 
 NNDIR <- here::here("R/NN-test_quantile")
 RKDIR <- here::here("R/RK-test_quantile")
-SWEEP <- here::here("revision_experiments/results/tr1/wp2a_alpha_sweep.csv")
-SUMM  <- here::here("revision_experiments/results/tr1/wp2a_alpha_summary.csv")
+# --tag=<suffix> selects the sweep (default _smin005: the reported sweep, run with
+# 42 --smin=0.05 --tag=_smin005; the claims quoted above were made on the
+# earlier sweep at S_min = 0.0625, whose files are not kept)
+TAG <- sub("^--tag=", "", grep("^--tag=", commandArgs(trailingOnly = TRUE), value = TRUE))
+TAG <- if (length(TAG)) TAG else "_smin005"
+stopifnot(grepl("^[A-Za-z0-9_]*$", TAG))
+SWEEP <- here::here(sprintf("revision_experiments/results/tr1/wp2a_alpha_sweep%s.csv", TAG))
+SUMM  <- here::here(sprintf("revision_experiments/results/tr1/wp2a_alpha_summary%s.csv", TAG))
 
 load1 <- function(path) {
   e <- new.env(parent = emptyenv())
