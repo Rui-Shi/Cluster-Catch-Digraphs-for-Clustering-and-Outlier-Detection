@@ -235,8 +235,10 @@ The pinned PyOD 3.6.1 / torch 2.13.0+cpu Python environment, used by tr2's
   - `wp3/` .. `wp9/`: one folder per package (see the tr1 tables below).
     `wp6_incr/` holds the incremental radius search checks and the paired
     UN-/SUN-MCCD timings (`92b`-`96`).
-  - `ns_sun_d10/` (`97`) and `su_driver_fix/` (`98`): the simulation-driver
-    checks.
+  - `sim_replicates/` (`100`): one per-replicate CSV per Section 5 simulation
+    driver, at the driver's own path; `ns_sun_d10/` (`97`) and
+    `ns_baseline_fix/` (`103`): the Neyman-Scott SUN-MCCD d = 10 and DBSCAN
+    d = 3 runs; `su_driver_fix/` (`98`): the SU-MCCD driver check.
   - `table_seed/` (`99`): the quantile-table seed stability check.
   - `cost_probe/` (`42 --cost`) and `_logs/` (console logs of the WP2
     background jobs): not committed.
@@ -319,17 +321,17 @@ of them are on the branch `tr1-revision-experiments` (commit `b9a77d7`).
 
 | Script | Purpose | Main output |
 |---|---|---|
-| `40_wp2a_tolerance_sweep.R` | Sweeps the tolerance of the KS-CCD connectivity search in `connected.ksccd.m()` (fixed at 0.01 in the code) through a copy of the function, and records the recovered delta and the flagged set per cell; `--summary`. | `wp2a_tolerance_sweep.csv`, `wp2a_tolerance_summary.csv` |
-| `42_wp2a_alpha_sweep.R` | Alpha sweep of the four MCCD detectors on the 16 real data sets. RK levels are derived from the raw draws `Kest.m` stored in the original RK tables; NN levels are limited to the tables on disk. Modes `--inventory`, `--summary`, `--cost`. | `wp2a_alpha_sweep.csv`, `wp2a_alpha_summary.csv`, `wp2a_alpha_findings.md`; `cost_probe/` (not committed) |
-| `43_wp2a_direction_sweep.R` | Ascending against descending radius search for UN-MCCD and SUN-MCCD on the real data sets. | `wp2a_direction_sweep.csv`, `wp2a_direction_findings.md` |
+| `40_wp2a_tolerance_sweep.R` | Sweeps the tolerance of the KS-CCD connectivity search in `connected.ksccd.m()` (fixed at 0.01 in the code) through a copy of the function, and records the recovered delta and the flagged set per cell; `--summary`; `--smin=` and `--tag=`. | reported run `--smin=0.05 --tag=_smin005`: `wp2a_tolerance_sweep_smin005.csv`, `wp2a_tolerance_summary_smin005.csv` |
+| `42_wp2a_alpha_sweep.R` | Alpha sweep of the four MCCD detectors on the 16 real data sets. RK levels are derived from the raw draws `Kest.m` stored in the original RK tables; NN levels are limited to the tables on disk. Modes `--inventory`, `--summary`, `--cost`; `--smin=` and `--tag=`. | reported run `--smin=0.05 --tag=_smin005`: `wp2a_alpha_sweep_smin005.csv`, `wp2a_alpha_summary_smin005.csv`; `wp2a_alpha_findings.md` (the first sweep, at S_min = 0.0625); `cost_probe/` (not committed) |
+| `43_wp2a_direction_sweep.R` | Ascending against descending radius search for UN-MCCD and SUN-MCCD on the real data sets; `--smin=`, `--tag=`, `--cell-timeout=`. | `wp2a_direction_sweep<tag>.csv`, `wp2a_direction_findings<tag>.md`. Reported: all sixteen data sets at S_min = 0.05 (the seven largest in separate runs, concatenated), `wp2a_direction_sweep_fixidx16.csv`, `wp2a_direction_findings_fixidx16.md` |
 | `44_wp2a_smin_sweep16.R` | S_min sweep for SU-MCCD and SUN-MCCD on all 16 real data sets over a 10-point grid, in chunks with a time budget; `--fill-not-run` records the cells not attempted. | `wp2a_smin_sweep16.csv` |
-| `46_verify_wp2a_alpha.R` | Checks `42`: which level the duplicated NN tables follow, that RK `$quan` equals the quantile of `Kest.m`, and the effect sizes from the raw rows. | console only |
-| `47_alpha_operating_range.R` | Splits `42`'s alpha effect into the full swept range and the operating range (alpha 1% and 0.1%). | `wp2a_alpha_operating_range.csv` |
+| `46_verify_wp2a_alpha.R` | Checks `42`: which level the duplicated NN tables follow, that RK `$quan` equals the quantile of `Kest.m`, and the effect sizes from the raw rows; `--tag=` (default `_smin005`). | console only |
+| `47_alpha_operating_range.R` | Splits `42`'s alpha effect into the full swept range and the operating range (alpha 1% and 0.1%); `--tag=`. | `wp2a_alpha_operating_range_smin005.csv` (`--tag=_smin005`) |
 | `48_wp2a_nn_saturation.R` | Tests whether the NND test stops responding to alpha at high d, with NN tables built by `01i` at n = 200 at the same four levels for d in {2, 3, 5, 10, 20, 50}; modes `--validate`, `--crosscheck`, `--summary`. | `wp2a_nn_saturation.csv`, `wp2a_nn_saturation_summary.csv`, `wp2a_nn_crosscheck.csv`, `wp2a_nn_crosscheck_tables.csv`, `wp2a_nn_cost.csv`, `wp2a_nn_zero_quantiles.csv`, `wp2a_saturation_findings.md`; tables in `R/NN-test_quantile_n200/` (not committed) |
 | `49_wp2a_rk_saturation.R` | RK counterpart: zero-quantile fraction of every RK table from its raw draws, and U-MCCD and SU-MCCD at n = 200 for d from 2 to 100 at four alpha levels on uniform and Gaussian clusters. | `wp2a_rk_table_degeneracy.csv`, `wp2a_rk_saturation.csv`, `wp2a_rk_saturation_summary.csv`, `wp2a_rk_saturation_findings.md` |
 | `50_wp2a_nn_alpha_bigsets.R` | Alpha sensitivity of UN-MCCD and SUN-MCCD on wilt (d = 5, levels 10% and 5%) and pageblocks (d = 10, 1% and 0.1%), the two real data sets whose two NN tables differ; refuses to run on identical tables. | `wp2a_nn_alpha_bigsets.csv` |
 | `51_wp2a_smin_bigfour.R` | Completes `44`: pageblocks, thyroid, waveform and wilt on a reduced 4-point grid, and the missing PenDigits points. | `wp2a_smin_bigfour.csv` |
-| `52_direction_summary.R` | Summarizes `43` from its per-cell CSV, after checking that the direction argument reached the radius search. | `wp2a_direction_summary.csv` |
+| `52_direction_summary.R` | Summarizes `43` from its per-cell CSV, after checking that the direction argument reached the radius search; `--tag=`. | `wp2a_direction_summary_fixidx16.csv` (`--tag=_fixidx16`) |
 | `56_verify_d21_duplication.R` | Tests at d = 21 whether the duplicate NN tables came from the generator or from a file copy: one set of draws reduced at two levels, and two independent runs. | `wp2a_d21_duplication.csv`; tables in `R/NN-test_quantile_d21_regen/` (not committed) |
 | `58_gen_d21_chunked.R` | Generates the d = 21, n = 5000 same-draws NN pair in resumable chunks of raw draws, reduced once after pooling. | `R/NN-test_quantile_d21_regen/samedraws/` (not committed) |
 
@@ -386,8 +388,8 @@ files were deleted, renamed or installed (`*.RData` is ignored).
 |---|---|---|
 | `80_export_datasets_wp4.R` | Exports the 16 real data sets, exactly as the R loader prepares them, to CSV for the Python competitors; stops if (n, d, outliers) differ from the manuscript's data table. | `wp4/data/<set>.csv` (not committed), `wp4/data/manifest.csv` |
 | `81_wp4_baselines.py` | Eight competitors on the 16 sets: ECOD, COPOD, HDBSCAN (GLOSH), OPTICS, mutual-kNN, SNN, DIF and LUNAR (DIF and LUNAR with seeds 1-5). Mutual-kNN and SNN run at k in {5, 10, 15, 20, 30} and at k = round(sqrt(n)). Writes raw scores and native labels only, one cell at a time under a time budget (`--budget`); `--data-dir` and `--out-dir` reuse it for WP5. | `wp4/scores/<set>_<method>.csv` (and `_labels.csv`), `wp4/fit_log.csv`, `wp4/versions.txt`; `wp4/fit_errors.log` (not committed) |
-| `82_wp4_metrics.R` | Turns `81`'s scores into TPR/TNR/BA/F2 with the harness `evaluate()` under PyOD's strict threshold rule, at contamination 0.1 and at the true rate, and rebuilds the two main-text real-data tables with all 17 methods. Mutual-kNN and SNN use k = round(sqrt(n)); the k chosen on the labels gives upper-bound rows. | `wp4/wp4_metrics_long.csv`, `wp4/wp4_metrics_main.csv`, `wp4/WP4_FINDINGS.md` |
-| `83_wp4_latex_rows.R` | Prints the LaTeX rows of the WP4 tables from `82`'s output, rebuilding the integer counts so that third decimals match exactly. | console only |
+| `82_wp4_metrics.R` | Turns `81`'s scores into TPR/TNR/BA/F2 with the harness `evaluate()` under PyOD's strict threshold rule, at contamination 0.1 and at the true rate, and rebuilds the two main-text real-data tables with all 17 methods. The nine methods already in the study enter at the exact values of their raw result files (`regen_final_*.csv`, `wp2c_rerun_alpha001.csv`, `wp2a_smin_sweep16.csv`, `wp2a_smin_bigfour.csv`, `wp2c_sun_smin_rerun_fixed.csv`, `lof_original8.csv`, `regen_baselines.csv`, `final_baselines.csv`; `final_comparison.csv` is only a check). Every per-data-set value is the exact value rounded half up at the third decimal, every aggregate the exact mean or median of those, rounded half up; a gate checks the 76 values of the main-text aggregate table. Mutual-kNN and SNN use k = round(sqrt(n)); the k chosen on the labels gives upper-bound rows. | `wp4/wp4_metrics_long.csv`, `wp4/wp4_metrics_main.csv`, `wp4/WP4_FINDINGS.md` |
+| `83_wp4_latex_rows.R` | Prints the LaTeX rows of the WP4 tables with `82`'s values and rounding; it sources `82` (which needs `80`'s data CSVs and rewrites `82`'s outputs unchanged). | console only |
 
 ### WP5: real data above d = 21
 
@@ -415,7 +417,7 @@ MST, ODIN and iForest.
 | Script | Purpose | Main output |
 |---|---|---|
 | `wp9_sun_variants.R` | Ablation machinery: a copy of `nnccd.radi()` with three switches (NND statistic, centre-point removal, search direction), substituted through private closure environments so no global binding changes; the synthetic generators. Sourced by `89`. | n/a (sourced) |
-| `89_wp9_ablation.R` | Ablation driver: 4 settings (uniform and Gaussian, d = 3 and 10) by 5 variants by 100 reps; `--smoke` also checks that the stock variant reproduces SUN-MCCD exactly; `--summarize`. | `wp9/wp9_ablation.csv`, `wp9/wp9_ablation_summary.csv`; `wp9/smoke/` (not committed). `wp9/wp9_paired_diff.csv` and `wp9/WP9_FINDINGS.md` are derived from `wp9_ablation.csv`; no script writes them |
+| `89_wp9_ablation.R` | Ablation driver: 4 settings (uniform and Gaussian, d = 3 and 10) by 5 variants by 100 reps; `--smoke` also checks that the stock variant reproduces SUN-MCCD exactly; `--summarize` writes the summary and the paired differences (stock minus variant, by replicate). The `direction_descend` rows of `wp9_ablation.csv` are from `--run --variants=direction_descend --tag=_fixidx` (after the descending-search index fix), which replaced that variant's earlier rows. | `wp9/wp9_ablation.csv`, `wp9/wp9_ablation_summary.csv`, `wp9/wp9_paired_diff.csv`; `wp9/smoke/` (not committed). `wp9/WP9_FINDINGS.md` is written by hand from these |
 
 ### WP7: clustering quality
 
@@ -441,8 +443,8 @@ as `R/ccds/UN_CCD_radi_recompute_reference.R`:
 | `92b_validate_incremental_radi.R` | Checks that the incremental search returns exactly the radii of the per-step recomputation, in both directions, on synthetic and real data, and reports the speed-up. | `wp6_incr/92b_validate.csv` |
 | `93_validate_incremental_extended.R` | Extended check: radii over 5 seeds, d = 2-100 and six generators, both directions; end-to-end UN-MCCD and SUN-MCCD output on the 16 real data sets and the four above d = 21. | `wp6_incr/93_validate_extended.csv` |
 | `94_wp6_ab_old_vs_new.R` | Paired timing: each replicate times the per-step and the incremental search inside UN-MCCD and SUN-MCCD on the same data (cells and seeds of `91`, alternating order), and times the radius search alone. Supersedes the `wp6_incr/91_*` re-timing, which ran on another day. | `wp6_incr/94_ab_raw.csv`; `wp6_incr/94_ab_run.log` (not committed) |
-| `95_wp6_incr_summary.R` | UN-MCCD and SUN-MCCD runtime rows from `94`'s paired run (arm `impl == "new"`, `part == "detector"`) with `91`'s definitions: median and CV of time and memory per cell, and log-log slopes over the d = 10 sweep. Also summarizes `96`. | `wp6_incr/95_ab_runtime_n.csv`, `wp6_incr/95_ab_runtime_d.csv`, `wp6_incr/95_ab_slope.csv`, `wp6_incr/95_direction_summary.csv` |
-| `96_wp6_direction_timing.R` | Ascending against descending radius search of UN-MCCD and SUN-MCCD at n = 500, d = 10 (cell and seeds of `91`), 10 reps, alternating order. | `wp6_incr/96_direction_raw.csv` |
+| `95_wp6_incr_summary.R` | UN-MCCD and SUN-MCCD runtime rows from `94`'s paired run (arm `impl == "new"`, `part == "detector"`) with `91`'s definitions: median and CV of time and memory per cell, and log-log slopes over the d = 10 sweep. Also summarizes `96`. | `wp6_incr/95_ab_runtime_n.csv`, `wp6_incr/95_ab_runtime_d.csv`, `wp6_incr/95_ab_slope.csv`, `wp6_incr/95_direction_summary_fixidx.csv` |
+| `96_wp6_direction_timing.R` | Ascending against descending radius search of UN-MCCD and SUN-MCCD at n = 500, d = 10 (cell and seeds of `91`), 10 reps, alternating order; `--tag=`. | `wp6_incr/96_direction_raw_fixidx.csv` (`--tag=_fixidx`, after the descending-search index fix) |
 
 Outcome: 42 + 420 radius cases and 66 end-to-end runs identical; paired timing (94) shows the radius search 44-51% faster at n = 2000 and the whole detector 2-5% faster at d = 10, n >= 500.
 
@@ -450,14 +452,29 @@ Outcome: 42 + 420 radius cases and 66 end-to-end runs identical; paired timing (
 
 | Script | Purpose | Main output |
 |---|---|---|
-| `92_wp3_stats.R` | Exact paired Wilcoxon signed-rank tests of SUN-MCCD against each other method on F2 and BA over the 16 real data sets, Holm-adjusted per block, and the same with U-MCCD, SU-MCCD and UN-MCCD as the primary method; an inventory of per-replicate simulation output; the parameter-provenance table. Sources `82`. | `wp3/wilcoxon_real.csv`, `wp3/sim_variability.csv`, `wp3/sim_variability_INVENTORY.md`, `wp3/parameter_provenance.csv` |
+| `92_wp3_stats.R` | Exact paired Wilcoxon signed-rank tests of SUN-MCCD against each other method on F2 and BA over the 16 real data sets, Holm-adjusted per block, and the same with U-MCCD, SU-MCCD and UN-MCCD as the primary method, on `82`'s half-up per-data-set values; an inventory of per-replicate simulation output (the committed inventory is that of 2026-09-05; a rerun counts the current tree); the parameter-provenance table. Sources `82`. | `wp3/wilcoxon_real.csv`, `wp3/sim_variability.csv`, `wp3/sim_variability_INVENTORY.md`, `wp3/parameter_provenance.csv` |
 
 ### Simulation-driver checks
 
 | Script | Purpose | Main output |
 |---|---|---|
-| `97_sun_ns_d10_rerun.R` | Reruns SUN-MCCD in the three Neyman-Scott settings (Matern, Thomas, mixed) at d = 10 with a chosen NN level: `--level=99` reproduces the published drivers, which load the 1% table; `--level=999` uses the 0.1% table of the stated schedule. Everything else is copied from the drivers. | `ns_sun_d10/97_<process>_d<d>_<level>_<variant>.csv` |
+| `97_sun_ns_d10_rerun.R` | Reruns SUN-MCCD in the three Neyman-Scott settings (Matern, Thomas, mixed) at d = 10 with a chosen NN level (`--level=999`: the 0.1% table of the stated schedule; `--level=99`: the 1% table the original drivers loaded); `--smin-rule=half`, `--tag=`. Everything else is copied from the drivers. | `ns_sun_d10/97_<process>_d<d>_<level>_<variant><tag>.csv`; reported: `--level=999 --tag=_fixidx_smin0` (S_min = 0). `97_Matern_d2_85_sun.csv` is the check that it reproduces a driver's log |
 | `98_su_mccd_driver_check.R` | Reruns one SU-MCCD two-cluster simulation cell with an explicit d and RK table, to check two groups of drivers that do not run what their file names say: the d = 3, n = 1000 drivers set d = 2, and the d = 50, n = 50 drivers load the 2d table, which has no 0.1% level. | `su_driver_fix/98_<setting>_d<d>_n<n>_<table>_<impl>.csv` |
+
+### Section 5 simulations: per-replicate reruns
+
+Every value of the Section 5 and supplementary simulation tables is listed
+in `tr1/section5_cells.csv` with its source and, for the per-replicate
+files, the command that writes them; `tr1/FINDINGS.md`, section 1a, explains
+the columns.
+
+| Script | Purpose | Main output |
+|---|---|---|
+| `100_rerun_driver.R` | Runs one simulation driver under `simulations/outlier_detection/` with its own data, seeds, settings, detector and count function, and appends each replicate's metrics to a CSV as it finishes (resumable). `--smin-rule=half` sets S_min to half the block's contamination level; `--reps=N` runs the first N of the driver's data sets, `--rep-from=A` a later range; `--save-each` saves every replicate's labels as `.rds`; `--outdir=`, `--cores=`, `--chunk=`. | `sim_replicates/<driver path>.csv` and `.done` |
+| `100b_rerun_queue.py` | Runs a queue file of `100` (or other Rscript) jobs one at a time, skipping completed ones, with one log per job. | `sim_replicates/_logs/`, `_progress.tsv` (not committed) |
+| `102_colab_orchestrator.py` | Runs single `100` jobs on Google Colab runtimes and copies every saved replicate back; used for the U-MCCD and SU-MCCD uniform d = 2, n = 1000 cells. | `rerun_q5_colab/` (not committed); the merged CSV in `sim_replicates/` |
+| `103_ns_baseline_driver.R` | Runs one Neyman-Scott baseline driver as written and keeps its per-replicate rows (defines the generator alias `rpoisball.unit` the baseline drivers need). | `--out=` CSV; reported: `ns_baseline_fix/DBSCAN/{Matern,Thomas,Mix}_3d.csv` |
+| `104_section5_check.py` | Recomputes every per-replicate value of `section5_cells.csv` from its file (mean over replicates, rounded half up) and checks replicate counts and S_min. | console only (exit 1 on any mismatch) |
 
 ### Quantile-table seed stability
 

@@ -146,7 +146,7 @@ for (fn in rk_probe) {
 }
 
 # ---- (C) recompute effect sizes from the raw per-cell CSV ------------------
-cat("\n=== (C) effect size recomputed from wp2a_alpha_sweep.csv ===\n")
+cat(sprintf("\n=== (C) effect size recomputed from %s ===\n", basename(SWEEP)))
 df <- read.csv(SWEEP, stringsAsFactors = FALSE, colClasses = c(flagged_idx = "character"))
 df$flagged_idx[is.na(df$flagged_idx)] <- ""
 ok <- df[df$status == "ok", ]

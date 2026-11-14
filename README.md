@@ -45,7 +45,10 @@ The experiments run for the journal revisions are in
 > - **~275 `*.html` files** (e.g. `Real_Data_DBSCAN.html`) — R Markdown
 >   / R Notebook knit outputs of the matching `*.R` scripts.
 > - **~2,685 `slurm-*.out` files** — stdout/stderr captured from the
->   SLURM HPC jobs that produced the published results.
+>   SLURM HPC jobs of the original runs. For the Neurocomputing paper the
+>   simulation values of the four proposed methods come from per-replicate
+>   reruns in `revision_experiments/results/tr1/sim_replicates/`
+>   (`revision_experiments/tr1/FINDINGS.md`, section 1a).
 >
 > Both are kept for reference (so you can see what a successful run
 > produced and inspect the original numerical output) but they are

@@ -6,7 +6,8 @@
 # Why: the runtime table uses the ascending search (the setting of every real
 # data set); the d >= 10 simulation scripts used the descending one, and the
 # manuscript states how much slower that is.
-# Output (appended per measurement): results/tr1/wp6_incr/96_direction_raw.csv
+# Output (appended per measurement): results/tr1/wp6_incr/96_direction_raw<tag>.csv
+# (reported: --tag=_fixidx, after the descending-search index fix)
 
 suppressPackageStartupMessages(library(here))
 Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1",

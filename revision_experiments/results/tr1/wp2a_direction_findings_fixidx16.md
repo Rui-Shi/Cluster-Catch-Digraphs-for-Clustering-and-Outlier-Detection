@@ -94,7 +94,7 @@ Also serves reviewer point R3.10a (ablation toggle).
 
 ## Step 2/3: measured comparison (ascend vs descend), per dataset x method
 
-Cells run: 64 rows in `wp2a_direction_sweep.csv`. Complete (ascend,descend) pairs analysed: 32.
+Cells run: 64 rows in `wp2a_direction_sweep_fixidx16.csv`. Complete (ascend,descend) pairs analysed: 32.
 Datasets not yet run (time budget exhausted): none -- all requested datasets covered..
 
 ### Argument-reaches-nnccd.radi guard

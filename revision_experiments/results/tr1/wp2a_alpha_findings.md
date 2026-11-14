@@ -1,5 +1,7 @@
 # WP2(a) — α (quantile level) sensitivity sweep
 
+> This note describes the first sweep, at S_min = 0.0625; the files it cites are in the history of `main`. The reported sweep is the rerun at S_min = 0.05 (`42 --smin=0.05 --tag=_smin005`): `wp2a_alpha_sweep_smin005.csv`, `wp2a_alpha_summary_smin005.csv`.
+
 Driver: `revision_experiments/42_wp2a_alpha_sweep.R`
 Per-cell results: `revision_experiments/results/tr1/wp2a_alpha_sweep.csv`
 Per-group summary: `revision_experiments/results/tr1/wp2a_alpha_summary.csv`
