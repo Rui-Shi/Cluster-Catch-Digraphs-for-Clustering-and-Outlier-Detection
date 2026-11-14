@@ -1,6 +1,6 @@
 tt1 = Sys.time()
 source(here::here("R/general_functions/Uni-Gau_cls.R"))
-source(here::here("R/general_functions/ratio1.R"))
+source(here::here("R/general_functions/ratio3.R"))
 source(here::here("simulations/outlier_detection/Algo_Compare_OutlierDetection/DBSCAN/DBSCAN.R"))
 
 library(parallel)
@@ -15,13 +15,13 @@ cores = detectCores()
 cores = 24 # 13900K
 
 # simulation settings
-kappa1 = 6
-mu1 = ratio[1]
+kappa1 = 3
+mu1 = ratio[2]
 expand1 = 0
 r = 0.1
-kappa2 = 0
+kappa2 = 3
 scale = 0.005
-mu2 = ratio[1]
+mu2 = ratio[2]
 expand2 = 0
 slen = 1
 kappa_O = 20

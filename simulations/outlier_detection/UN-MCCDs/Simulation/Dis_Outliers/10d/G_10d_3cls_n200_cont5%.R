@@ -38,7 +38,7 @@ if(d==2){quant=0.85 # the level of K-test
 
 M = 10000 # the number of simulated K-function values
 iteN = 1000 # the number of simulated data set.
-cls_dis = 2 # the distances between each cluster center
+cls_dis = 3 # the distances between each cluster center
 otl_dis = 1.25 # the minimal distances of outliers to cluster centers
 
 # the min and max of the radii of clusters

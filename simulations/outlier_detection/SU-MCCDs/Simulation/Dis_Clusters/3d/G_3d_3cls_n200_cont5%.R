@@ -194,7 +194,7 @@ mean = c(mean(count.result[,1]),mean(count.result[,2]))
 print(paste("The mean success rate is", mean[1],",","and, the mean True positive rate is", 1-mean[2]))
 
 # distances between clusters = 3
-otl_dis = 3
+cls_dis = 3
 
 mu1 = rep(3,d)
 mu2 = c(3+cls_dis,rep(3,d-1))
@@ -292,7 +292,7 @@ print(paste("The mean success rate is", mean[1],",","and, the mean True positive
 
 
 # distances between clusters = 4
-otl_dis = 4
+cls_dis = 4
 
 mu1 = rep(3,d)
 mu2 = c(3+cls_dis,rep(3,d-1))

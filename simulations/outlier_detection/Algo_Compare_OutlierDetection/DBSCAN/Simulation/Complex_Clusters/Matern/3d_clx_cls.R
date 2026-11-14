@@ -16,12 +16,12 @@ cores = 24 # 13900K
 
 # simulation settings
 kappa1 = 6
-mu1 = ratio[1]
+mu1 = ratio[2]
 expand1 = 0
 r = 0.1
 kappa2 = 0
 scale = 0.005
-mu2 = ratio[1]
+mu2 = ratio[2]
 expand2 = 0
 slen = 1
 kappa_O = 20

@@ -190,7 +190,7 @@ mu1 = rep(3,d)
 mu2 = c(3+cls_dis,rep(3,d-1))
 mu3 = c(3,3+cls_dis,rep(3,d-2))
 mu4 = c(3,3,3+cls_dis,rep(3,d-3))
-mu5 = c(3+cls_dis,3+cls_dis,rep(3,d-2))
+mu5 = c(3,3,3,3+cls_dis,rep(3,d-4))
 mu = rbind(mu1,mu2,mu3,mu4,mu5)
 mu = apply(mu,2,mean)
 
