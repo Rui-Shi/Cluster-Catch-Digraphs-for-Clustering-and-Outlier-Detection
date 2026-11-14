@@ -6,8 +6,9 @@
 # This script computes NO new metrics. Part (a) reuses the exact per-cell
 # real-data table tr1/82_wp4_metrics.R already assembled (fx = the corrected
 # nine-method table; combined("T1") = fx plus the eight WP4 competitors at
-# the contamination-0.1 threshold) -- the same numbers already printed in
-# tab:Real_Data_Aggregate and tab:Real_Data_Result_Summary. Part (b) reads
+# the contamination-0.1 threshold), every value the exact value rounded half
+# up at the third decimal -- the same numbers printed in the per-data-set
+# tables, tab:Real_Data_Aggregate and tab:Real_Data_Result_Summary. Part (b) reads
 # whatever per-replicate simulation output exists (see WP3_PROTOCOL.md (b)
 # for the search that found none for the manuscript's own simulation grid).
 # Part (c) writes out the parameter-provenance table drafted in the protocol.
@@ -30,35 +31,26 @@ cat("  or source() would have stopped with an error).\n")
 # ---------------------------------------------------------------------------
 # GATE (re-asserted here, not just trusted from 82's internal stop())
 #
-# NOTE: 82_wp4_metrics.R's own internal PRINTED constant and its a_pub =
-# agg(fc) check what was printed in the manuscript BEFORE the alpha-repair
-# values (CLAUDE.md, "tab:alpha_real needs correcting") were folded into the
-# main text. The manuscript has since been edited (\revised{} spans visible
-# today in tab:Real_Data_Aggregate for SUN-MCCD and UN-MCCD's mean/median F2
-# and BA), so 82's own PRINTED is now STALE relative to the actual current
-# tab:Real_Data_Aggregate. WP3's gate must check against the manuscript as it
-# stands today, not against 82's authoring-time snapshot, so the 9 values
-# below were copied by hand from CCD_OutlierDetection_Neurocomputing.tex
-# (both blocks of tab:Real_Data_Aggregate) on 2026-09-05, and the comparison
-# is against E82$fx (alpha-corrected), which is what those printed values
-# actually equal -- NOT against E82$fc (pre-alpha-repair), which is what
-# 82's own internal gate uses. This discrepancy is reported to the verifier.
+# The nine-method rows of tab:Real_Data_Aggregate as printed in the
+# manuscript (both blocks), against E82$fx, the nine-method table at the
+# exact values of the published runs rounded half up. Compared exactly, on
+# thousandths.
 # ---------------------------------------------------------------------------
-cat("\n=== GATE (re-asserted in 92): nine-method aggregate vs the CURRENT tab:Real_Data_Aggregate ===\n")
+cat("\n=== GATE (re-asserted in 92): nine-method aggregate vs tab:Real_Data_Aggregate as printed ===\n")
 PRINTED_92 <- data.frame(
   method    = c("SUN-MCCD","SU-MCCD","U-MCCD","iForest","LOF","MST","UN-MCCD","ODIN","DBSCAN"),
   mean_F2   = c(0.317, 0.302, 0.291, 0.260, 0.254, 0.237, 0.229, 0.229, 0.234),
-  median_F2 = c(0.329, 0.301, 0.280, 0.115, 0.195, 0.237, 0.216, 0.224, 0.133),
-  mean_BA   = c(0.718, 0.696, 0.709, 0.632, 0.654, 0.606, 0.659, 0.619, 0.599),
-  median_BA = c(0.713, 0.692, 0.708, 0.526, 0.577, 0.599, 0.641, 0.585, 0.546),
+  median_F2 = c(0.329, 0.301, 0.281, 0.115, 0.195, 0.237, 0.216, 0.224, 0.133),
+  mean_BA   = c(0.718, 0.696, 0.709, 0.632, 0.654, 0.606, 0.659, 0.619, 0.600),
+  median_BA = c(0.713, 0.693, 0.709, 0.527, 0.577, 0.599, 0.642, 0.585, 0.547),
   stringsAsFactors = FALSE)
 a_pub_92 <- E82$agg(E82$fx)
 mm92 <- merge(PRINTED_92, a_pub_92, by = "method", suffixes = c("_printed", "_computed"))
 stopifnot(nrow(mm92) == 9)
 bad92 <- 0L
 for (col in c("mean_F2", "median_F2", "mean_BA", "median_BA")) {
-  dd <- abs(mm92[[paste0(col, "_printed")]] - mm92[[paste0(col, "_computed")]])
-  for (i in which(dd > 0.0005)) {
+  dd <- round(1000 * mm92[[paste0(col, "_printed")]]) != round(1000 * mm92[[paste0(col, "_computed")]])
+  for (i in which(dd)) {
     bad92 <- bad92 + 1L
     cat(sprintf("  MISMATCH %-9s %-10s printed %.3f, computed %.3f\n",
                 mm92$method[i], col, mm92[[paste0(col, "_printed")]][i],
@@ -66,23 +58,17 @@ for (col in c("mean_F2", "median_F2", "mean_BA", "median_BA")) {
   }
 }
 if (bad92 == 0L) {
-  cat("  all 36 printed values (as they stand in the manuscript TODAY) reproduced exactly -- gate PASSED\n")
+  cat("  all 36 printed values reproduced exactly -- gate PASSED\n")
 } else {
   stop(sprintf("%d printed values do not reproduce -- WP3 stats are not trustworthy, stopping", bad92))
 }
-cat("\n  NOTE: 82_wp4_metrics.R's OWN internal PRINTED gate (agg(fc) vs its hardcoded\n")
-cat("  PRINTED constant: SUN-MCCD mean_F2=0.321, mean_BA=0.722, etc.) is STALE -- it\n")
-cat("  reproduces an earlier, pre-alpha-repair snapshot of the manuscript, not the\n")
-cat("  \\revised{} values now in tab:Real_Data_Aggregate. This does not affect WP3's\n")
-cat("  own results (which gate against the current text, above), but is flagged here\n")
-cat("  because 82 is read-only for WP3 and was not touched to fix it.\n")
 
 # ---------------------------------------------------------------------------
 # (a) paired real-data tests
 # ---------------------------------------------------------------------------
 ORDER <- E82$ORDER
 PROPOSED <- E82$PROPOSED
-c1 <- E82$combined("T1")   # 17 methods x 16 data sets, F2/BA already at published rounding
+c1 <- E82$combined("T1")   # 17 methods x 16 data sets, F2/BA the exact values rounded half up
 stopifnot(nrow(c1) == 17 * 16)
 METHODS <- sort(unique(c1$method))
 stopifnot(length(METHODS) == 17, "SUN-MCCD" %in% METHODS)

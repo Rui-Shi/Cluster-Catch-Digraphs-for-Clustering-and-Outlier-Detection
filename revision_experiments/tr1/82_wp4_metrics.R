@@ -54,17 +54,30 @@
 # The two printed tables cannot be patched cell by cell: the summary table has
 # three DERIVED columns (best overall, best proposed, SUN-MCCD's rank) and the
 # aggregate table is ORDERED by mean F2, so adding eight methods can move rows
-# whose own numbers did not change. Both are rebuilt from per-cell values,
-# following 78_manuscript_tables_after_fix.R exactly -- same sprintf("%.3f")
-# rounding, which resolves exact halves inconsistently rather than always half
-# up (R's round() rounds half to even, and SUN-MCCD's median F2 is exactly
-# 0.3285; the PenDigits DIF/LUNAR/OPTICS ties are recovered from counts by
-# 83_wp4_latex_rows.R), same stale-cell patch, same
-# rank/winner computation on ROUNDED values, same tie handling.
+# whose own numbers did not change. Both are rebuilt from per-cell values.
 #
-# Before any of that is believed, the nine-method table as published must
-# reproduce the 36 values printed in tab:Real_Data_Aggregate. That gate runs
-# first and the script stops if it fails.
+# EXACT VALUES. The eight competitors enter at the doubles computed here. The
+# nine methods already in the study (the four proposed, LOF, DBSCAN, MST,
+# ODIN, iForest) enter at the exact values of the raw result files of the
+# runs behind the published table (section 4 lists them), not at the
+# 3-decimal values of final_comparison.csv, which is kept only as a check
+# that each raw row is the run that was published.
+#
+# ROUNDING. Every per-data-set value is the exact value rounded half up at the
+# third decimal, in decimal arithmetic (h3() below); every aggregate is the
+# exact mean or median of those 3-decimal values, rounded half up (hmean(),
+# hmedian(): integer arithmetic on thousandths); the derived columns (ranks,
+# winners) are computed from the 3-decimal values. The one exception is the
+# threshold-free native variants, whose aggregates average the unrounded
+# per-data-set values and then round half up. No value is rounded to three
+# decimals with sprintf("%.3f") or round(): both act on the binary double, so
+# an exact half such as 0.3125, 0.5625 or the mean F2 0.0725 of DIF on
+# PenDigits goes down or up depending on its last bit.
+#
+# Before any of that is believed, the rebuilt table must reproduce the 76
+# values printed in tab:Real_Data_Aggregate (seventeen methods and the two
+# label-chosen-k rows). That gate runs before the tables are reported and the
+# script stops if it fails.
 #
 # This script writes only its own CSVs and its own findings file.
 
@@ -90,8 +103,37 @@ KS <- c(5, 10, 15, 20, 30)
 # label-free k per data set, round(sqrt(n)); defined once labs is read (below)
 SEEDS <- 1:5
 
-# manuscript rounding: half UP, not R's half-to-even
-r3 <- function(x) as.numeric(sprintf("%.3f", x))
+# manuscript rounding: the exact value rounded half up at the third decimal,
+# in decimal arithmetic. The value is taken at the 15 significant digits that
+# write.csv stores (sprintf("%.14e")), cut to 9 decimals (half to even, so
+# that a floating-point residue such as 0.32849999999999996 counts as the tie
+# 0.3285 it stands for), and then rounded half up to thousandths. Every step
+# is integer arithmetic on doubles below 2^53, so it is exact.
+k3 <- function(x) {                        # exact value -> integer thousandths
+  stopifnot(is.numeric(x), all(is.finite(x)), all(x >= 0), all(x < 1e5))
+  s <- sprintf("%.14e", x)                 # d.dddddddddddddde-XX
+  m <- as.numeric(sub(".", "", sub("e.*$", "", s), fixed = TRUE))  # 15 digits
+  e <- as.integer(sub("^.*e", "", s))      # x = m * 10^(e - 14)
+  p <- 10^(5 - e)                          # x * 1e9 = m / p
+  q <- m %/% p; r <- m - q * p
+  lo <- r < 0;  q[lo] <- q[lo] - 1; r[lo] <- r[lo] + p[lo]
+  hi <- r >= p; q[hi] <- q[hi] + 1; r[hi] <- r[hi] - p[hi]
+  n9 <- q + (2 * r > p | (2 * r == p & q %% 2 == 1))   # 9 decimals, half even
+  (n9 + 5e5) %/% 1e6                       # thousandths, half up
+}
+h3 <- function(x) k3(x) / 1000
+# aggregates: exact mean / median of values already at three decimals,
+# rounded half up, on integer thousandths
+i3 <- function(v) {
+  k <- round(v * 1000)
+  stopifnot(length(v) > 0, all(abs(v * 1000 - k) < 1e-6))
+  k
+}
+hmean <- function(v) { k <- i3(v); n <- length(k); ((2 * sum(k) + n) %/% (2 * n)) / 1000 }
+hmedian <- function(v) {
+  k <- sort(i3(v)); n <- length(k)
+  if (n %% 2 == 1) k[(n + 1) / 2] / 1000 else ((k[n / 2] + k[n / 2 + 1] + 1) %/% 2) / 1000
+}
 
 # capture everything printed, so the findings file and the console agree
 CON <- textConnection("REPORT_LINES", "w", local = FALSE)
@@ -285,8 +327,12 @@ main <- main[order(match(main$dataset, ORDER), main$method, main$regime), ]
 write.csv(main, OUT_MAIN, row.names = FALSE)
 
 # ---------------------------------------------------------------------------
-# 4. the corrected nine-method table (78's logic, verbatim in effect)
+# 4. the nine-method table, at the exact values of the published runs
 # ---------------------------------------------------------------------------
+# final_comparison.csv (with the two corrections below and the alpha-corrected
+# rerun) is the published 3-decimal table. It is no longer the input: it
+# checks that each raw result row selected further down is the run that was
+# published.
 fc <- read.csv(FC, stringsAsFactors = FALSE)
 nw <- read.csv(NEW, stringsAsFactors = FALSE); nw <- nw[nw$status == "ok", ]
 
@@ -301,75 +347,156 @@ stopifnot(sum(fc$dataset == "shuffle") == 9)
 fc$dataset[fc$dataset == "shuffle"] <- "Shuttle"
 
 # STALE CELL. final_comparison.csv still holds vertebral/SU-MCCD at the old
-# S_min = 0.0625 operating point (BA 0.388, F2 0.140). The manuscript already
-# prints the S_min = 0.05 values.
+# S_min = 0.0625 operating point (TPR 0.200, TNR 0.576, BA 0.388, F2 0.140).
+# The manuscript prints the S_min = 0.05 values.
 kk <- which(tolower(fc$dataset) == "vertebral" & fc$method == "SU-MCCD")
 stopifnot(length(kk) == 1)
-fc$BA[kk] <- 0.493; fc$F2[kk] <- 0.129
+fc$BA[kk] <- 0.493; fc$F2[kk] <- 0.129; fc$TPR[kk] <- 0.133; fc$TNR[kk] <- 0.852
 
 apply_fix <- function(df) {
   for (i in seq_len(nrow(nw))) {
     j <- which(tolower(df$dataset) == tolower(nw$dataset[i]) & df$method == nw$method[i])
     if (length(j) == 1) {
-      df$F2[j] <- round(nw$F2[i], 3); df$BA[j] <- round(nw$BA[i], 3)
-      df$TPR[j] <- round(nw$TPR[i], 3); df$TNR[j] <- round(nw$TNR[i], 3)
+      df$F2[j] <- h3(nw$F2[i]); df$BA[j] <- h3(nw$BA[i])
+      df$TPR[j] <- h3(nw$TPR[i]); df$TNR[j] <- h3(nw$TNR[i])
     }
   }
   df
 }
-fx <- apply_fix(fc)   # the corrected nine-method table (hepatitis/SUN included)
+pub9 <- apply_fix(fc)   # the published nine-method table (hepatitis/SUN included)
+
+# EXACT VALUES. One row per (data set, method) from the raw result files of
+# the published runs, selected by key. Where a later run supersedes an
+# earlier one held in another file, the earlier file is excluded explicitly.
+RES <- here::here("revision_experiments/results/tr1")
+src <- function(f, method, variant = NA, s_min = NA, only = NULL) {
+  d <- read.csv(file.path(RES, f), stringsAsFactors = FALSE)
+  stopifnot("status" %in% names(d))
+  d$dataset[d$dataset == "shuffle"] <- "Shuttle"
+  k <- d$method == method & d$status == "ok"
+  if (!is.na(variant)) k <- k & d$variant == variant
+  if (!is.na(s_min))   k <- k & !is.na(d$s_min) & d$s_min == s_min
+  if (!is.null(only))  k <- k & d$dataset %in% only
+  d <- d[k, ]
+  stopifnot(nrow(d) > 0, !anyDuplicated(d$dataset))
+  data.frame(dataset = d$dataset, method = method,
+             TPR = d$TPR, TNR = d$TNR, BA = d$BA, F2 = d$F2,
+             source = f, stringsAsFactors = FALSE)
+}
+REGEN <- sprintf("regen_final_%s.csv", c("small", "new_small", "vowels", "waveform",
+                                         "wilt", "pendigits", "thyroid", "pageblocks"))
+ex9 <- rbind(
+  # U-MCCD and UN-MCCD: 28_regen_final.R, one file per group of data sets
+  do.call(rbind, lapply(REGEN, src, method = "U-MCCD")),
+  do.call(rbind, lapply(setdiff(REGEN, "regen_final_waveform.csv"), src, method = "UN-MCCD")),
+  # UN-MCCD on waveform: the rerun with the repaired 0.1% NN table
+  src("wp2c_rerun_alpha001.csv", "UN-MCCD"),
+  # SU-MCCD at S_min = 0.05: 44 (eleven smaller sets), 51 (five largest)
+  src("wp2a_smin_sweep16.csv", "SU-MCCD", s_min = 0.05),
+  src("wp2a_smin_bigfour.csv", "SU-MCCD", s_min = 0.05),
+  # SUN-MCCD at S_min = 0.05: 78b with the repaired 0.1% NN tables (thirteen
+  # sets; supersedes 44 and 51 there), 51 for the other three
+  src("wp2c_sun_smin_rerun_fixed.csv", "SUN-MCCD", s_min = 0.05),
+  src("wp2a_smin_bigfour.csv", "SUN-MCCD", s_min = 0.05,
+      only = c("pageblocks", "thyroid", "wilt")),
+  # the five baselines on the original eight data sets (38, 23) ...
+  src("lof_original8.csv", "LOF"),
+  src("regen_baselines.csv", "DBSCAN",  variant = "oracle-X"),
+  src("regen_baselines.csv", "MST",     variant = "uniform-1.2"),
+  src("regen_baselines.csv", "ODIN",    variant = "default"),
+  src("regen_baselines.csv", "iForest", variant = "seed1"),
+  # ... and on the eight added data sets (33)
+  do.call(rbind, lapply(c("LOF", "DBSCAN", "MST", "ODIN", "iForest"), src,
+                        f = "final_baselines.csv")))
+stopifnot(nrow(ex9) == 16 * 9, !anyDuplicated(ex9[, c("dataset", "method")]),
+          setequal(ex9$dataset, ORDER), all(table(ex9$method) == 16))
+
+# CHECK: every exact value lies within half a unit of the third decimal of the
+# published value, i.e. each selected row is the run that was published.
+pj <- match(paste(tolower(ex9$dataset), ex9$method),
+            paste(tolower(pub9$dataset), pub9$method))
+stopifnot(!anyNA(pj), !anyDuplicated(pj), length(pj) == nrow(pub9))
+for (cl in c("TPR", "TNR", "BA", "F2"))
+  if (any(abs(ex9[[cl]] - pub9[[cl]][pj]) > 0.0005 + 1e-9))
+    stop("a raw result row does not round to the published ", cl, " value")
+ex9 <- ex9[order(pj), ]; rownames(ex9) <- NULL   # final_comparison.csv's order
+
+# the nine-method table: every value the exact value rounded half up
+fx <- data.frame(dataset = ex9$dataset, method = ex9$method,
+                 F2 = h3(ex9$F2), BA = h3(ex9$BA), TPR = h3(ex9$TPR), TNR = h3(ex9$TNR),
+                 group = pub9$group, stringsAsFactors = FALSE)
 
 agg <- function(df) {
   a <- do.call(rbind, lapply(split(df, df$method), function(g) data.frame(
     method = g$method[1], n = nrow(g),
-    mean_F2 = r3(mean(g$F2)), median_F2 = r3(median(g$F2)),
-    mean_BA = r3(mean(g$BA)), median_BA = r3(median(g$BA)),
+    mean_F2 = hmean(g$F2), median_F2 = hmedian(g$F2),
+    mean_BA = hmean(g$BA), median_BA = hmedian(g$BA),
     stringsAsFactors = FALSE)))
   a[order(-a$mean_F2), ]
 }
 
-# --- GATE: does the PUBLISHED nine-method table reproduce what is printed? ---
-PRINTED <- data.frame(
-  method    = c("SUN-MCCD","SU-MCCD","U-MCCD","iForest","LOF","MST","DBSCAN","ODIN","UN-MCCD"),
-  mean_F2   = c(0.321, 0.302, 0.291, 0.260, 0.254, 0.237, 0.234, 0.229, 0.229),
-  median_F2 = c(0.329, 0.301, 0.280, 0.115, 0.195, 0.237, 0.133, 0.224, 0.209),
-  mean_BA   = c(0.722, 0.696, 0.709, 0.632, 0.654, 0.606, 0.599, 0.619, 0.658),
-  median_BA = c(0.726, 0.692, 0.708, 0.526, 0.577, 0.599, 0.546, 0.585, 0.634),
-  stringsAsFactors = FALSE)
-a_pub <- agg(fc)
-say("=== GATE: does the published nine-method table reproduce tab:Real_Data_Aggregate? ===\n")
-mm <- merge(PRINTED, a_pub, by = "method", suffixes = c("_printed", "_computed"))
-bad <- 0L
-for (col in c("mean_F2", "median_F2", "mean_BA", "median_BA")) {
-  d <- abs(mm[[paste0(col, "_printed")]] - mm[[paste0(col, "_computed")]])
-  for (i in which(d > 0.0005)) {
-    bad <- bad + 1L
-    sayf("  MISMATCH %-9s %-10s printed %.3f, computed %.3f\n", mm$method[i],
-         col, mm[[paste0(col, "_printed")]][i], mm[[paste0(col, "_computed")]][i])
-  }
-}
-if (bad == 0) say("  all 36 printed values reproduced exactly\n") else
-  stop(sprintf("%d printed values do not reproduce -- nothing downstream is trusted", bad))
-
-# ---------------------------------------------------------------------------
-# 5. BEFORE / AFTER
-# ---------------------------------------------------------------------------
-new_cells <- function(rg) {
-  keep <- c("ECOD", "COPOD", "DIF", "LUNAR", "GLOSH", "OPTICS",
-            "MutualKNN", "SNN")
+new_cells <- function(rg, keep = c("ECOD", "COPOD", "DIF", "LUNAR", "GLOSH", "OPTICS",
+                                   "MutualKNN", "SNN")) {
   g <- main[main$regime == rg & main$method %in% keep, ]
   data.frame(dataset = g$dataset, method = g$method,
-             F2 = r3(g$F2), BA = r3(g$BA), TPR = r3(g$TPR), TNR = r3(g$TNR),
+             F2 = h3(g$F2), BA = h3(g$BA), TPR = h3(g$TPR), TNR = h3(g$TNR),
              group = "wp4", stringsAsFactors = FALSE)
 }
 combined <- function(rg) rbind(fx[, c("dataset","method","F2","BA","TPR","TNR","group")],
                                new_cells(rg))
 
+# --- GATE: does the rebuilt table reproduce tab:Real_Data_Aggregate as printed? ---
+# all 19 rows: the eight methods given no contamination level, the nine given
+# one, and the two label-chosen-k upper-bound rows
+PRINTED <- data.frame(
+  method    = c("SUN-MCCD", "SU-MCCD", "U-MCCD", "iForest", "LOF", "MST", "UN-MCCD", "ODIN",
+                "OPTICS", "GLOSH", "LUNAR", "COPOD", "ECOD", "DIF", "DBSCAN", "MutualKNN", "SNN",
+                "MutualKNN-oracle", "SNN-oracle"),
+  mean_F2   = c(0.317, 0.302, 0.291, 0.260, 0.254, 0.237, 0.229, 0.229,
+                0.367, 0.341, 0.329, 0.292, 0.281, 0.237, 0.234, 0.207, 0.190, 0.237, 0.210),
+  median_F2 = c(0.329, 0.301, 0.281, 0.115, 0.195, 0.237, 0.216, 0.224,
+                0.340, 0.260, 0.259, 0.253, 0.200, 0.218, 0.133, 0.170, 0.161, 0.186, 0.209),
+  mean_BA   = c(0.718, 0.696, 0.709, 0.632, 0.654, 0.606, 0.659, 0.619,
+                0.726, 0.695, 0.699, 0.650, 0.643, 0.627, 0.600, 0.610, 0.599, 0.628, 0.601),
+  median_BA = c(0.713, 0.693, 0.709, 0.527, 0.577, 0.599, 0.642, 0.585,
+                0.723, 0.642, 0.662, 0.619, 0.600, 0.597, 0.547, 0.565, 0.552, 0.557, 0.601),
+  stringsAsFactors = FALSE)
+a_gate <- rbind(agg(combined("T1")),
+                agg(new_cells("T1", c("MutualKNN-oracle", "SNN-oracle"))))
+say("=== GATE: does the rebuilt table reproduce tab:Real_Data_Aggregate as printed? ===\n")
+mm <- merge(PRINTED, a_gate, by = "method", suffixes = c("_printed", "_computed"))
+stopifnot(nrow(mm) == nrow(PRINTED), nrow(a_gate) == nrow(PRINTED))
+bad <- 0L
+for (col in c("mean_F2", "median_F2", "mean_BA", "median_BA")) {
+  d <- round(1000 * mm[[paste0(col, "_printed")]]) != round(1000 * mm[[paste0(col, "_computed")]])
+  for (i in which(d)) {
+    bad <- bad + 1L
+    sayf("  MISMATCH %-16s %-10s printed %.3f, computed %.3f\n", mm$method[i],
+         col, mm[[paste0(col, "_printed")]][i], mm[[paste0(col, "_computed")]][i])
+  }
+}
+if (bad == 0) sayf("  all %d printed values reproduced exactly\n", 4L * nrow(PRINTED)) else
+  stop(sprintf("%d printed values do not reproduce -- nothing downstream is trusted", bad))
+
+say("\n=== nine-method cells whose half-up value differs from final_comparison.csv ===\n")
+chg9 <- do.call(rbind, lapply(c("TPR", "TNR", "BA", "F2"), function(cl) {
+  i <- which(k3(ex9[[cl]]) != round(1000 * pub9[[cl]]))
+  if (length(i) == 0) return(NULL)
+  data.frame(dataset = ex9$dataset[i], method = ex9$method[i], metric = cl,
+             exact = sprintf("%.9f", ex9[[cl]][i]), final_comparison = sprintf("%.3f", pub9[[cl]][i]),
+             half_up = sprintf("%.3f", fx[[cl]][i]), stringsAsFactors = FALSE)
+}))
+if (is.null(chg9)) say("  none\n") else saydf(chg9)
+
+# ---------------------------------------------------------------------------
+# 5. BEFORE / AFTER
+# ---------------------------------------------------------------------------
 summ <- function(df) {
   do.call(rbind, lapply(ORDER, function(ds) {
     g <- df[tolower(df$dataset) == tolower(ds), ]
     stopifnot(nrow(g) > 0, "SUN-MCCD" %in% g$method)
-    f <- round(g$F2, 3); names(f) <- g$method
+    f <- g$F2; stopifnot(all(f == i3(f) / 1000))   # already 3 decimals, half up
+    names(f) <- g$method
     bo <- names(f)[f == max(f)]
     p  <- f[names(f) %in% PROPOSED]
     bp <- names(p)[p == max(p)]
@@ -444,7 +571,7 @@ mk10 <- main[main$method == "MutualKNN-k10" & main$regime == "T1", ]
 mk0 <- main[main$method == "MutualKNN-m0", ]
 mk0o <- main[main$method == "MutualKNN-m0-oracle", ]
 g <- function(ds, m, col) fx[[col]][tolower(fx$dataset) == tolower(ds) & fx$method == m]
-v <- function(d, ds, col) r3(d[[col]][d$dataset == ds])
+v <- function(d, ds, col) h3(d[[col]][d$dataset == ds])
 mkt <- do.call(rbind, lapply(ORDER, function(ds) data.frame(
   dataset = ds,
   k_sqrt = mk$k[mk$dataset == ds], mkNN_F2 = v(mk, ds, "F2"), mkNN_BA = v(mk, ds, "BA"),
@@ -466,26 +593,26 @@ cmp(mkt$SUN_BA, mkt$mkNNo_BA, "SUN-MCCD BA > mutual-kNN (label-chosen k) BA on")
 cmp(mkt$UN_F2,  mkt$mkNNo_F2, "UN-MCCD  F2 > mutual-kNN (label-chosen k) F2 on")
 cmp(mkt$UN_BA,  mkt$mkNNo_BA, "UN-MCCD  BA > mutual-kNN (label-chosen k) BA on")
 sayf("  mean F2: mutual-kNN sqrt %.3f, label-chosen %.3f, k=10 %.3f; m_i=0 sqrt %.3f, label-chosen %.3f; SUN-MCCD %.3f, UN-MCCD %.3f\n",
-     r3(mean(mkt$mkNN_F2)), r3(mean(mkt$mkNNo_F2)), r3(mean(mkt$mkNN_k10_F2)),
-     r3(mean(mkt$m0_F2)), r3(mean(mkt$m0o_F2)), r3(mean(mkt$SUN_F2)), r3(mean(mkt$UN_F2)))
+     hmean(mkt$mkNN_F2), hmean(mkt$mkNNo_F2), hmean(mkt$mkNN_k10_F2),
+     hmean(mkt$m0_F2), hmean(mkt$m0o_F2), hmean(mkt$SUN_F2), hmean(mkt$UN_F2))
 sayf("  mean BA: mutual-kNN sqrt %.3f, label-chosen %.3f; SUN-MCCD %.3f, UN-MCCD %.3f\n",
-     r3(mean(mkt$mkNN_BA)), r3(mean(mkt$mkNNo_BA)), r3(mean(mkt$SUN_BA)), r3(mean(mkt$UN_BA)))
+     hmean(mkt$mkNN_BA), hmean(mkt$mkNNo_BA), hmean(mkt$SUN_BA), hmean(mkt$UN_BA))
 sayf("  label-chosen k gain over the sqrt rule, mean F2: %+0.3f (the oracle's own advantage)\n",
-     r3(mean(mkt$mkNNo_F2)) - r3(mean(mkt$mkNN_F2)))
+     hmean(mkt$mkNNo_F2) - hmean(mkt$mkNN_F2))
 
 say("\n=== SNN: sqrt rule (primary) vs label-chosen k vs fixed k = 10 (T1) ===\n")
 sn  <- main[main$method == "SNN" & main$regime == "T1", ]
 sno <- main[main$method == "SNN-oracle" & main$regime == "T1", ]
 sn10 <- main[main$method == "SNN-k10" & main$regime == "T1", ]
 snt <- data.frame(dataset = ORDER,
-                  k_sqrt = sn$k[match(ORDER, sn$dataset)], SNN_F2 = r3(sn$F2[match(ORDER, sn$dataset)]),
-                  SNN_BA = r3(sn$BA[match(ORDER, sn$dataset)]),
-                  k_star = sno$k[match(ORDER, sno$dataset)], SNNo_F2 = r3(sno$F2[match(ORDER, sno$dataset)]),
-                  SNN_k10_F2 = r3(sn10$F2[match(ORDER, sn10$dataset)]),
+                  k_sqrt = sn$k[match(ORDER, sn$dataset)], SNN_F2 = h3(sn$F2[match(ORDER, sn$dataset)]),
+                  SNN_BA = h3(sn$BA[match(ORDER, sn$dataset)]),
+                  k_star = sno$k[match(ORDER, sno$dataset)], SNNo_F2 = h3(sno$F2[match(ORDER, sno$dataset)]),
+                  SNN_k10_F2 = h3(sn10$F2[match(ORDER, sn10$dataset)]),
                   stringsAsFactors = FALSE)
 saydf(snt)
 sayf("  mean F2: SNN sqrt %.3f, label-chosen %.3f, fixed k=10 %.3f\n",
-     r3(mean(snt$SNN_F2)), r3(mean(snt$SNNo_F2)), r3(mean(snt$SNN_k10_F2)))
+     hmean(snt$SNN_F2), hmean(snt$SNNo_F2), hmean(snt$SNN_k10_F2))
 
 # ---------------------------------------------------------------------------
 # 7. R1.3 -- density clustering with varying-density support
@@ -501,9 +628,9 @@ hn <- main[main$method == "HDBSCAN-noise", ]
 op <- main[main$method == "OPTICS" & main$regime == "T1", ]
 hb <- do.call(rbind, lapply(ORDER, function(ds) data.frame(
   dataset = ds, hdb_clusters = nc(ds),
-  GLOSH_F2 = r3(gl$F2[gl$dataset == ds]), GLOSH_BA = r3(gl$BA[gl$dataset == ds]),
-  HDBnoise_F2 = r3(hn$F2[hn$dataset == ds]), HDBnoise_BA = r3(hn$BA[hn$dataset == ds]),
-  OPTICS_F2 = r3(op$F2[op$dataset == ds]),
+  GLOSH_F2 = h3(gl$F2[gl$dataset == ds]), GLOSH_BA = h3(gl$BA[gl$dataset == ds]),
+  HDBnoise_F2 = h3(hn$F2[hn$dataset == ds]), HDBnoise_BA = h3(hn$BA[hn$dataset == ds]),
+  OPTICS_F2 = h3(op$F2[op$dataset == ds]),
   SU_F2 = g(ds, "SU-MCCD", "F2"), SU_BA = g(ds, "SU-MCCD", "BA"),
   SUN_F2 = g(ds, "SUN-MCCD", "F2"), SUN_BA = g(ds, "SUN-MCCD", "BA"),
   flag = ifelse(nc(ds) == 0, "HDBSCAN found NO cluster: every point noise", ""),
@@ -514,18 +641,20 @@ sayf("  SUN-MCCD F2 > GLOSH F2 on %d of 16; GLOSH ahead on %d; tied %d\n",
 sayf("  SU-MCCD  F2 > GLOSH F2 on %d of 16; GLOSH ahead on %d; tied %d\n",
      sum(hb$SU_F2 > hb$GLOSH_F2), sum(hb$GLOSH_F2 > hb$SU_F2), sum(hb$SU_F2 == hb$GLOSH_F2))
 sayf("  mean F2: GLOSH %.3f, HDBSCAN-noise %.3f, OPTICS %.3f, SU-MCCD %.3f, SUN-MCCD %.3f\n",
-     r3(mean(hb$GLOSH_F2)), r3(mean(hb$HDBnoise_F2)), r3(mean(hb$OPTICS_F2)),
-     r3(mean(hb$SU_F2)), r3(mean(hb$SUN_F2)))
+     hmean(hb$GLOSH_F2), hmean(hb$HDBnoise_F2), hmean(hb$OPTICS_F2),
+     hmean(hb$SU_F2), hmean(hb$SUN_F2))
 sayf("  mean BA: GLOSH %.3f, HDBSCAN-noise %.3f, SU-MCCD %.3f, SUN-MCCD %.3f\n",
-     r3(mean(hb$GLOSH_BA)), r3(mean(hb$HDBnoise_BA)), r3(mean(hb$SU_BA)), r3(mean(hb$SUN_BA)))
+     hmean(hb$GLOSH_BA), hmean(hb$HDBnoise_BA), hmean(hb$SU_BA), hmean(hb$SUN_BA))
 sayf("  HDBSCAN found no cluster on: %s (its native labels flag 100%% of the data there)\n",
      paste(hb$dataset[hb$hdb_clusters == 0], collapse = ", "))
 
 say("\n=== threshold-free native variants, aggregate (no contamination argument) ===\n")
+# these aggregates average the unrounded per-data-set values (as printed in
+# the supplement), then round half up
 nat_agg <- do.call(rbind, lapply(c("HDBSCAN-noise", "OPTICS-noise", "MutualKNN-m0"),
   function(m) { g <- main[main$method == m & main$regime == "native", ]
-    data.frame(method = m, mean_F2 = r3(mean(g$F2)), median_F2 = r3(median(g$F2)),
-               mean_BA = r3(mean(g$BA)), median_BA = r3(median(g$BA)),
+    data.frame(method = m, mean_F2 = h3(mean(g$F2)), median_F2 = h3(median(g$F2)),
+               mean_BA = h3(mean(g$BA)), median_BA = h3(median(g$BA)),
                stringsAsFactors = FALSE) }))
 saydf(nat_agg[order(-nat_agg$mean_F2), ])
 say("  these are NOT in the AFTER aggregate table above: they take no contamination\n")
@@ -545,10 +674,10 @@ say("  per-data-set mean and sd over the 5 seeds (T1):\n")
 ss <- function(m, col) { h <- seed_summary[seed_summary$method == m & seed_summary$regime == "T1", ]
                          h[[col]][match(ORDER, h$dataset)] }
 saydf(data.frame(dataset = ORDER,
-                 DIF_meanF2 = r3(ss("DIF", "F2")),     DIF_sdF2 = round(ss("DIF", "sd_F2"), 4),
-                 DIF_meanBA = r3(ss("DIF", "BA")),     DIF_sdBA = round(ss("DIF", "sd_BA"), 4),
-                 LUNAR_meanF2 = r3(ss("LUNAR", "F2")), LUNAR_sdF2 = round(ss("LUNAR", "sd_F2"), 4),
-                 LUNAR_meanBA = r3(ss("LUNAR", "BA")), LUNAR_sdBA = round(ss("LUNAR", "sd_BA"), 4),
+                 DIF_meanF2 = h3(ss("DIF", "F2")),     DIF_sdF2 = round(ss("DIF", "sd_F2"), 4),
+                 DIF_meanBA = h3(ss("DIF", "BA")),     DIF_sdBA = round(ss("DIF", "sd_BA"), 4),
+                 LUNAR_meanF2 = h3(ss("LUNAR", "F2")), LUNAR_sdF2 = round(ss("LUNAR", "sd_F2"), 4),
+                 LUNAR_meanBA = h3(ss("LUNAR", "BA")), LUNAR_sdBA = round(ss("LUNAR", "sd_BA"), 4),
                  stringsAsFactors = FALSE))
 
 # ---------------------------------------------------------------------------
@@ -609,6 +738,10 @@ md <- c("# WP4 findings -- modern baselines on the sixteen real data sets",
         "the data set's true outlier rate, an oracle reported only as a sensitivity.",
         "k for mutual-kNN and SNN is chosen per data set by F2 on the true labels --",
         "an oracle concession to the competitor, declared in advance.",
+        "Every 3-decimal value below is the exact value rounded half up at the third",
+        "decimal, and every aggregate is the exact mean or median of those values,",
+        "rounded half up; the nine methods already in the study enter at the exact",
+        "values of their raw result files (see the script header).",
         "", "```", REPORT_LINES, "```", "")
 writeLines(md, OUT_MD)
 

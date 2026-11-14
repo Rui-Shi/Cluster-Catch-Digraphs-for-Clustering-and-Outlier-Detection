@@ -10,22 +10,33 @@ are called regular). T1 = contamination 0.1, the main-table setting; T2 =
 the data set's true outlier rate, an oracle reported only as a sensitivity.
 k for mutual-kNN and SNN is chosen per data set by F2 on the true labels --
 an oracle concession to the competitor, declared in advance.
+Every 3-decimal value below is the exact value rounded half up at the third
+decimal, and every aggregate is the exact mean or median of those values,
+rounded half up; the nine methods already in the study enter at the exact
+values of their raw result files (see the script header).
 
 ```
-=== GATE: does the published nine-method table reproduce tab:Real_Data_Aggregate? ===
-  all 36 printed values reproduced exactly
+=== GATE: does the rebuilt table reproduce tab:Real_Data_Aggregate as printed? ===
+  all 76 printed values reproduced exactly
+
+=== nine-method cells whose half-up value differs from final_comparison.csv ===
+   dataset method metric       exact final_comparison half_up
+     ecoli DBSCAN     BA 0.562500000            0.562   0.563
+   Shuttle U-MCCD     BA 0.887500000            0.887   0.888
+   Shuttle    MST     BA 0.534500000            0.534   0.535
+ hepatitis   ODIN     F2 0.312500000            0.312   0.313
 
 === tab:Real_Data_Aggregate -- BEFORE (9 methods, alpha-corrected) ===
    method mean_F2 median_F2 mean_BA median_BA
  SUN-MCCD   0.317     0.329   0.718     0.713
-  SU-MCCD   0.302     0.301   0.696     0.692
-   U-MCCD   0.291     0.280   0.709     0.708
-  iForest   0.260     0.115   0.632     0.526
+  SU-MCCD   0.302     0.301   0.696     0.693
+   U-MCCD   0.291     0.281   0.709     0.709
+  iForest   0.260     0.115   0.632     0.527
       LOF   0.254     0.195   0.654     0.577
       MST   0.237     0.237   0.606     0.599
-   DBSCAN   0.234     0.133   0.599     0.546
+   DBSCAN   0.234     0.133   0.600     0.547
      ODIN   0.229     0.224   0.619     0.585
-  UN-MCCD   0.229     0.216   0.659     0.641
+  UN-MCCD   0.229     0.216   0.659     0.642
 
 === tab:Real_Data_Aggregate -- AFTER (9 + 8 WP4 baselines), T1 = contamination 0.1 ===
     method mean_F2 median_F2 mean_BA median_BA
@@ -33,47 +44,47 @@ an oracle concession to the competitor, declared in advance.
      GLOSH   0.341     0.260   0.695     0.642
      LUNAR   0.329     0.259   0.699     0.662
   SUN-MCCD   0.317     0.329   0.718     0.713
-   SU-MCCD   0.302     0.301   0.696     0.692
-     COPOD   0.292     0.252   0.650     0.619
-    U-MCCD   0.291     0.280   0.709     0.708
+   SU-MCCD   0.302     0.301   0.696     0.693
+     COPOD   0.292     0.253   0.650     0.619
+    U-MCCD   0.291     0.281   0.709     0.709
       ECOD   0.281     0.200   0.643     0.600
-   iForest   0.260     0.115   0.632     0.526
+   iForest   0.260     0.115   0.632     0.527
        LOF   0.254     0.195   0.654     0.577
        DIF   0.237     0.218   0.627     0.597
        MST   0.237     0.237   0.606     0.599
-    DBSCAN   0.234     0.133   0.599     0.546
+    DBSCAN   0.234     0.133   0.600     0.547
       ODIN   0.229     0.224   0.619     0.585
-   UN-MCCD   0.229     0.216   0.659     0.641
- MutualKNN   0.207     0.169   0.610     0.564
-       SNN   0.190     0.160   0.599     0.552
+   UN-MCCD   0.229     0.216   0.659     0.642
+ MutualKNN   0.207     0.170   0.610     0.565
+       SNN   0.190     0.161   0.599     0.552
 
 === tab:Real_Data_Aggregate -- T2 = ORACLE regime (contamination = true rate) ===
     reported as a sensitivity only; the true outlier rate is not available to an
     unsupervised detector, and the nine incumbent rows are NOT recomputed at T2.
     method mean_F2 median_F2 mean_BA median_BA
-    OPTICS   0.326     0.267   0.642     0.611
+    OPTICS   0.326     0.267   0.643     0.612
   SUN-MCCD   0.317     0.329   0.718     0.713
-     GLOSH   0.314     0.238   0.637     0.597
-   SU-MCCD   0.302     0.301   0.696     0.692
-    U-MCCD   0.291     0.280   0.709     0.708
-      ECOD   0.271     0.158   0.615     0.562
+     GLOSH   0.314     0.238   0.637     0.598
+   SU-MCCD   0.302     0.301   0.696     0.693
+    U-MCCD   0.291     0.281   0.709     0.709
+      ECOD   0.271     0.159   0.615     0.563
      LUNAR   0.266     0.220   0.611     0.585
-   iForest   0.260     0.115   0.632     0.526
+   iForest   0.260     0.115   0.632     0.527
        LOF   0.254     0.195   0.654     0.577
        MST   0.237     0.237   0.606     0.599
-    DBSCAN   0.234     0.133   0.599     0.546
+    DBSCAN   0.234     0.133   0.600     0.547
      COPOD   0.229     0.134   0.593     0.542
       ODIN   0.229     0.224   0.619     0.585
-   UN-MCCD   0.229     0.216   0.659     0.641
-       DIF   0.168     0.127   0.560     0.534
-       SNN   0.134     0.116   0.544     0.512
- MutualKNN   0.114     0.104   0.538     0.536
+   UN-MCCD   0.229     0.216   0.659     0.642
+       DIF   0.168     0.127   0.560     0.535
+       SNN   0.134     0.116   0.544     0.513
+ MutualKNN   0.114     0.105   0.538     0.536
 
 --- SUN-MCCD's standing, BEFORE, 9 methods ---
   mean_F2    rank  1 of  9 | SUN-MCCD 0.317 vs best other 0.302 (SU-MCCD) | margin +0.015
   median_F2  rank  1 of  9 | SUN-MCCD 0.329 vs best other 0.301 (SU-MCCD) | margin +0.028
   mean_BA    rank  1 of  9 | SUN-MCCD 0.718 vs best other 0.709 (U-MCCD) | margin +0.009
-  median_BA  rank  1 of  9 | SUN-MCCD 0.713 vs best other 0.708 (U-MCCD) | margin +0.005
+  median_BA  rank  1 of  9 | SUN-MCCD 0.713 vs best other 0.709 (U-MCCD) | margin +0.004
 
 --- SUN-MCCD's standing, AFTER, T1 ---
   mean_F2    rank  4 of 17 | SUN-MCCD 0.317 vs best other 0.367 (OPTICS) | margin -0.050
@@ -85,7 +96,7 @@ an oracle concession to the competitor, declared in advance.
   mean_F2    rank  2 of 17 | SUN-MCCD 0.317 vs best other 0.326 (OPTICS) | margin -0.009
   median_F2  rank  1 of 17 | SUN-MCCD 0.329 vs best other 0.301 (SU-MCCD) | margin +0.028
   mean_BA    rank  1 of 17 | SUN-MCCD 0.718 vs best other 0.709 (U-MCCD) | margin +0.009
-  median_BA  rank  1 of 17 | SUN-MCCD 0.713 vs best other 0.708 (U-MCCD) | margin +0.005
+  median_BA  rank  1 of 17 | SUN-MCCD 0.713 vs best other 0.709 (U-MCCD) | margin +0.004
 
 === outright wins on F2, per data set ===
   a PROPOSED method attains the highest F2 :  7 of 16 (before) ->  4 of 16 (T1) ->  6 of 16 (T2)
@@ -104,7 +115,7 @@ an oracle concession to the competitor, declared in advance.
   pima          BEFORE SU-MCCD              0.504 rank 2/9 | AFTER SU-MCCD              0.504 rank  2/17
 * Shuttle       BEFORE LOF                  0.389 rank 8/9 | AFTER MutualKNN            0.464 rank 12/17
 * vowels        BEFORE ODIN                 0.427 rank 6/9 | AFTER OPTICS               0.652 rank 12/17
-* PenDigits     BEFORE LOF                  0.053 rank 5/9 | AFTER SNN                  0.212 rank 11/17
+* PenDigits     BEFORE LOF                  0.053 rank 5/9 | AFTER SNN                  0.213 rank 11/17
 * waveform      BEFORE U-MCCD               0.252 rank 2/9 | AFTER U-MCCD               0.252 rank  4/17
 * thyroid       BEFORE iForest              0.664 rank 3/9 | AFTER iForest              0.664 rank  9/17
 * pageblocks    BEFORE U-MCCD               0.570 rank 3/9 | AFTER OPTICS               0.587 rank  5/17
@@ -124,7 +135,7 @@ an oracle concession to the competitor, declared in advance.
          pima      SU-MCCD      0.504       SU-MCCD       0.504        2
       Shuttle    MutualKNN      0.464        U-MCCD       0.224       12
        vowels       OPTICS      0.652       UN-MCCD       0.263       12
-    PenDigits          SNN      0.212        U-MCCD       0.046       11
+    PenDigits          SNN      0.213        U-MCCD       0.046       11
      waveform       U-MCCD      0.252        U-MCCD       0.252        4
       thyroid      iForest      0.664      SUN-MCCD       0.389        9
    pageblocks       OPTICS      0.587        U-MCCD       0.570        5
@@ -173,7 +184,7 @@ an oracle concession to the competitor, declared in advance.
          pima     24  0.127  0.516     30   0.164      0.074
       Shuttle     32  0.162  0.644     30   0.195      0.033
        vowels     38  0.485  0.807     30   0.517      0.379
-    PenDigits     57  0.212  0.877     30   0.087      0.013
+    PenDigits     57  0.213  0.877     30   0.088      0.013
      waveform     59  0.095  0.521     30   0.123      0.053
       thyroid     60  0.014  0.460     20   0.007      0.000
    pageblocks     69  0.117  0.509     30   0.064      0.055
@@ -193,7 +204,7 @@ an oracle concession to the competitor, declared in advance.
          pima            2    0.181    0.545       0.114       0.517     0.163 0.504 0.727  0.497  0.721                                            
       Shuttle            4    0.162    0.644       0.385       0.688     0.425 0.179 0.851  0.162  0.832                                            
        vowels            2    0.621    0.908       0.591       0.919     0.652 0.193 0.658  0.194  0.658                                            
-    PenDigits           32    0.125    0.701       0.059       0.631     0.112 0.033 0.540  0.033  0.539                                            
+    PenDigits           32    0.125    0.701       0.059       0.631     0.113 0.033 0.540  0.033  0.539                                            
      waveform            2    0.242    0.634       0.138       0.533     0.235 0.219 0.641  0.219  0.641                                            
       thyroid            6    0.454    0.818       0.524       0.815     0.610 0.327 0.866  0.389  0.894                                            
    pageblocks           28    0.579    0.764       0.642       0.807     0.587 0.525 0.730  0.526  0.732                                            

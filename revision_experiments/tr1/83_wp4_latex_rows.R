@@ -3,178 +3,57 @@
 #
 # Every number that goes into the manuscript or the supplement for WP4 is
 # emitted here and pasted, so that no value is typed by hand. The inputs are
-# the CSVs written by tr1/82_wp4_metrics.R (read-only) plus the two files that
-# hold the nine incumbent methods, reconstructed exactly as 82 reconstructs
-# them (Shuttle/shuffle rename, the stale vertebral/SU-MCCD cell, and the
-# alpha-corrected rerun).
+# the tables tr1/82_wp4_metrics.R builds, taken from 82 itself: 82 is sourced
+# into its own environment, as tr1/92_wp3_stats.R sources it, so the eight
+# competitors are 82's own doubles (`main`) and the nine incumbent methods are
+# 82's `fx`, the exact values of the published runs (82's `ex9`) rounded half
+# up. Sourcing 82 runs its gate and re-writes its three outputs, which are
+# deterministic; this script writes nothing itself.
 #
-# Rounding is sprintf("%.3f") throughout, matching 82 and the manuscript
-# (round half up), not R's round() (round half to even).
-#
-# This script writes nothing; it prints.
+# Rounding is 82's, never repeated here: every per-data-set value is the exact
+# value rounded half up at the third decimal (82's h3()), every aggregate is
+# the exact mean or median of those 3-decimal values rounded half up (82's
+# hmean(), hmedian()), and the threshold-free native aggregates are 82's
+# nat_agg (the unrounded per-data-set values averaged, then rounded half up).
+# f3() below only formats a value that is already at three decimals, and
+# stops on any other. The seed standard deviations keep sprintf("%.4f").
 
 suppressMessages(library(here))
 options(width = 250)
 
-WP4  <- here::here("revision_experiments/results/tr1/wp4")
-FC   <- here::here("revision_experiments/results/tr1/final_comparison.csv")
-NEW  <- here::here("revision_experiments/results/tr1/wp2c_rerun_alpha001.csv")
+TR1 <- here::here("revision_experiments/tr1")
+E82 <- new.env()
+invisible(capture.output(source(file.path(TR1, "82_wp4_metrics.R"), local = E82)))
+cat("%% 82_wp4_metrics.R sourced (its gate on tab:Real_Data_Aggregate passed)\n")
 
-ORDER <- c("hepatitis", "lymphography", "glass", "WBC", "vertebral", "ecoli",
-           "stamps", "WDBC", "pima", "Shuttle", "vowels", "PenDigits",
-           "waveform", "thyroid", "pageblocks", "wilt")
-PROPOSED <- c("U-MCCD", "SU-MCCD", "UN-MCCD", "SUN-MCCD")
+h3 <- E82$h3; hmean <- E82$hmean; hmedian <- E82$hmedian
+ORDER <- E82$ORDER
+PROPOSED <- E82$PROPOSED
 NEWM <- c("ECOD", "COPOD", "DIF", "LUNAR", "GLOSH", "OPTICS", "MutualKNN", "SNN")
 INCUMBENT <- c(PROPOSED, "LOF", "DBSCAN", "MST", "ODIN", "iForest")
 # block 1 = takes no contamination fraction as input; block 2 = is given one
 BLOCK1 <- c(PROPOSED, "LOF", "iForest", "MST", "ODIN")
 
-r3 <- function(x) as.numeric(sprintf("%.3f", x))
-f3 <- function(x) sprintf("%.3f", x)
-
-# WHY THE PER-CELL METRICS ARE RECOMPUTED RATHER THAN READ
-#
-# Both CSVs written by 82_wp4_metrics.R store 15 significant digits, which is
-# not a lossless round trip for a double. That is invisible everywhere except
-# at an exact half: DIF on PenDigits has mean F2 exactly 0.0725 and LUNAR on
-# PenDigits exactly 0.1425, and a change in the last bit moves sprintf("%.3f")
-# by 0.001. Reading either CSV back therefore fails to reproduce 82's printed
-# third decimal on those two cells.
-#
-# The fix is to rebuild the doubles rather than parse them. TPR and TNR are
-# ratios of small integers, so the integer counts are recovered exactly by
-# rounding, and BA and F2 are then recomputed by the arithmetic of
-# count_scores2() in R/general_functions/count.R, verbatim:
-#     precision = n0*TPR / (n0*TPR + (1 - TNR)*(n - n0))
-#     F2        = 5*precision*recall / (4*precision + recall)
-# This reproduces 82 bit for bit. Both CSVs are still read, as gates.
-long <- read.csv(file.path(WP4, "wp4_metrics_long.csv"), stringsAsFactors = FALSE)
-KS <- c(5, 10, 15, 20, 30)
-mcols <- c("TPR", "TNR", "BA", "F2")
-
-man <- read.csv(file.path(WP4, "data/manifest.csv"), stringsAsFactors = FALSE)
-stopifnot(setequal(man$dataset, ORDER), all(man$table_match))
-nn <- setNames(man$n, man$dataset); n0 <- setNames(man$n_outliers, man$dataset)
-KSQ <- round(sqrt(nn))   # label-free k per data set (ODIN's rule), as in 82
-
-exact <- function(df) {
-  n <- nn[df$dataset]; k <- n0[df$dataset]
-  tp <- round(df$TPR * k); tn <- round(df$TNR * (n - k))
-  stopifnot(max(abs(df$TPR * k - tp)) < 1e-6, max(abs(df$TNR * (n - k) - tn)) < 1e-6)
-  TPR <- tp / k; TNR <- tn / (n - k)
-  prec <- k * TPR / (k * TPR + (1 - TNR) * (n - k))
-  F2 <- 5 * prec * TPR / (4 * prec + TPR); F2[is.na(F2)] <- 0
-  df$TPR <- TPR; df$TNR <- TNR; df$BA <- (TPR + TNR) / 2; df$F2 <- F2
-  df
+f3 <- function(x) {   # format only: x must already be at three decimals
+  stopifnot(is.numeric(x), all(x == E82$i3(x) / 1000))
+  sprintf("%.3f", x)
 }
-raw <- long
-long <- exact(long)
-for (cl in mcols) stopifnot(max(abs(long[[cl]] - raw[[cl]])) < 1e-9)
-cat("%% gate: recomputed per-cell metrics agree with wp4_metrics_long.csv to < 1e-9\n")
 
-seed_summary <- do.call(rbind, lapply(c("DIF", "LUNAR"), function(m)
-  do.call(rbind, lapply(c("T1", "T2"), function(rg)
-    do.call(rbind, lapply(ORDER, function(ds) {
-      h <- long[long$method == m & long$regime == rg & long$dataset == ds, ]
-      stopifnot(nrow(h) == 5)
-      data.frame(dataset = ds, method = m, regime = rg,
-                 TPR = mean(h$TPR), TNR = mean(h$TNR),
-                 BA = mean(h$BA), F2 = mean(h$F2),
-                 sd_TPR = sd(h$TPR), sd_TNR = sd(h$TNR),
-                 sd_BA = sd(h$BA), sd_F2 = sd(h$F2), k = NA_real_,
-                 stringsAsFactors = FALSE)
-    }))))))
+# --- the eight new methods: 82's own doubles (all regimes, seeds, k rules) ---
+main <- E82$main
 
-# --- k-swept methods (2026-09-26): the PRIMARY rows use the label-free rule
-# k = round(sqrt(n)), the rule ODIN uses in this study; the label-chosen
-# (oracle-best-F2) k over the declared grid KS is kept as an upper bound under
-# the method name "<m>-oracle"; the fixed k = 10 rows stay as "<m>-k10".
-pick_k <- function(m, rg, mode) {
-  do.call(rbind, lapply(ORDER, function(ds) {
-    h <- long[long$method == m & long$regime == rg & long$dataset == ds, ]
-    stopifnot(all(KS %in% h$k), KSQ[[ds]] %in% h$k)
-    g <- which(h$k %in% KS)
-    i <- switch(mode,
-                oracle = g[which.max(h$F2[g])],   # first maximum = smallest k among F2 ties
-                fixed  = which(h$k == 10),
-                sqrt   = which(h$k == KSQ[[ds]]))
-    stopifnot(length(i) == 1)
-    data.frame(dataset = ds, method = m, regime = rg,
-               TPR = h$TPR[i], TNR = h$TNR[i], BA = h$BA[i], F2 = h$F2[i],
-               sd_TPR = NA, sd_TNR = NA, sd_BA = NA, sd_F2 = NA,
-               k = h$k[i], stringsAsFactors = FALSE)
-  }))
-}
-sqrt_k <- do.call(rbind, lapply(c("MutualKNN", "SNN"), function(m)
-  do.call(rbind, lapply(c("T1", "T2"), function(rg) pick_k(m, rg, "sqrt")))))
-oracle_k <- do.call(rbind, lapply(c("MutualKNN", "SNN"), function(m)
-  do.call(rbind, lapply(c("T1", "T2"), function(rg) pick_k(m, rg, "oracle")))))
-oracle_k$method <- paste0(oracle_k$method, "-oracle")
-fixed_k <- do.call(rbind, lapply(c("MutualKNN", "SNN"), function(m)
-  do.call(rbind, lapply(c("T1", "T2"), function(rg) pick_k(m, rg, "fixed")))))
-fixed_k$method <- paste0(fixed_k$method, "-k10")
-plain <- do.call(rbind, lapply(c("ECOD", "COPOD", "GLOSH", "OPTICS"), function(m)
-  do.call(rbind, lapply(c("T1", "T2"), function(rg) {
-    g <- long[long$method == m & long$regime == rg, ]; g <- g[match(ORDER, g$dataset), ]
-    data.frame(dataset = g$dataset, method = m, regime = rg,
-               TPR = g$TPR, TNR = g$TNR, BA = g$BA, F2 = g$F2,
-               sd_TPR = NA, sd_TNR = NA, sd_BA = NA, sd_F2 = NA, k = NA_real_,
-               stringsAsFactors = FALSE)}))))
-native_rows <- do.call(rbind, lapply(c("HDBSCAN-noise", "OPTICS-noise"), function(m) {
-  g <- long[long$method == m, ]; g <- g[match(ORDER, g$dataset), ]
-  data.frame(dataset = g$dataset, method = m, regime = "native",
-             TPR = g$TPR, TNR = g$TNR, BA = g$BA, F2 = g$F2,
-             sd_TPR = NA, sd_TNR = NA, sd_BA = NA, sd_F2 = NA, k = NA_real_,
-             stringsAsFactors = FALSE)}))
-# mutual-kNN m_i = 0: primary at the sqrt rule, label-chosen k kept as "-oracle"
-m0_row <- function(ds, mode) {
-  h <- long[long$method == "MutualKNN-m0" & long$dataset == ds, ]
-  g <- which(h$k %in% KS)
-  i <- if (mode == "oracle") g[which.max(h$F2[g])] else which(h$k == KSQ[[ds]])
-  stopifnot(length(i) == 1)
-  data.frame(dataset = ds, method = if (mode == "oracle") "MutualKNN-m0-oracle" else "MutualKNN-m0",
-             regime = "native",
-             TPR = h$TPR[i], TNR = h$TNR[i], BA = h$BA[i], F2 = h$F2[i],
-             sd_TPR = NA, sd_TNR = NA, sd_BA = NA, sd_F2 = NA,
-             k = h$k[i], stringsAsFactors = FALSE)
-}
-native_rows <- rbind(native_rows,
-                     do.call(rbind, lapply(ORDER, m0_row, mode = "sqrt")),
-                     do.call(rbind, lapply(ORDER, m0_row, mode = "oracle")))
-main <- rbind(plain, seed_summary, sqrt_k, oracle_k, fixed_k, native_rows)
-
-# gate: the rebuild must agree with 82's own summary CSV to numerical noise
-chk <- read.csv(file.path(WP4, "wp4_metrics_main.csv"), stringsAsFactors = FALSE)
-key <- function(d) paste(d$dataset, d$method, d$regime)
-stopifnot(setequal(key(main), key(chk)))
-j <- match(key(main), key(chk))
-for (cl in mcols) stopifnot(max(abs(main[[cl]] - chk[[cl]][j])) < 1e-9)
-cat("%% gate: rebuilt metrics agree with wp4_metrics_main.csv to < 1e-9\n")
-
-# --- the nine incumbent methods, rebuilt as in 82_wp4_metrics.R -------------
-fc <- read.csv(FC, stringsAsFactors = FALSE)
-nw <- read.csv(NEW, stringsAsFactors = FALSE); nw <- nw[nw$status == "ok", ]
-stopifnot(sum(fc$dataset == "shuffle") == 9)
-fc$dataset[fc$dataset == "shuffle"] <- "Shuttle"
-kk <- which(tolower(fc$dataset) == "vertebral" & fc$method == "SU-MCCD")
-stopifnot(length(kk) == 1)
-fc$BA[kk] <- 0.493; fc$F2[kk] <- 0.129
-for (i in seq_len(nrow(nw))) {
-  j <- which(tolower(fc$dataset) == tolower(nw$dataset[i]) & fc$method == nw$method[i])
-  if (length(j) == 1) {
-    fc$F2[j] <- round(nw$F2[i], 3); fc$BA[j] <- round(nw$BA[i], 3)
-    fc$TPR[j] <- round(nw$TPR[i], 3); fc$TNR[j] <- round(nw$TNR[i], 3)
-  }
-}
+# --- the nine incumbent methods: 82's fx, exact values rounded half up ------
+fx <- E82$fx
+stopifnot(nrow(fx) == 16 * 9)
 inc <- function(ds, m, col) {
-  v <- fc[[col]][tolower(fc$dataset) == tolower(ds) & fc$method == m]
-  stopifnot(length(v) == 1); r3(v)
+  v <- fx[[col]][fx$dataset == ds & fx$method == m]
+  stopifnot(length(v) == 1); v
 }
 
-# --- the eight new methods, T1 ---------------------------------------------
+# --- the eight new methods, rounded half up ----------------------------------
 wp4v <- function(ds, m, col, regime = "T1") {
   v <- main[[col]][main$dataset == ds & main$method == m & main$regime == regime]
-  stopifnot(length(v) == 1); r3(v)
+  stopifnot(length(v) == 1); h3(v)
 }
 
 # combined per-cell F2/BA table over all 17 methods, T1
@@ -194,8 +73,8 @@ hdr <- function(s) cat("\n%% ---------- ", s, " ----------\n", sep = "")
 aggr <- function(ms) {
   a <- do.call(rbind, lapply(ms, function(m) {
     g <- cell[cell$method == m, ]
-    data.frame(method = m, mean_F2 = r3(mean(g$F2)), median_F2 = r3(median(g$F2)),
-               mean_BA = r3(mean(g$BA)), median_BA = r3(median(g$BA)),
+    data.frame(method = m, mean_F2 = hmean(g$F2), median_F2 = hmedian(g$F2),
+               mean_BA = hmean(g$BA), median_BA = hmedian(g$BA),
                stringsAsFactors = FALSE)
   }))
   a[order(-a$mean_F2), ]
@@ -302,8 +181,8 @@ cell2 <- do.call(rbind, lapply(ORDER, function(ds) {
 }))
 a17b <- do.call(rbind, lapply(c(INCUMBENT, NEWM), function(m) {
   g <- cell2[cell2$method == m, ]
-  data.frame(method = m, mean_F2 = r3(mean(g$F2)), median_F2 = r3(median(g$F2)),
-             mean_BA = r3(mean(g$BA)), median_BA = r3(median(g$BA)),
+  data.frame(method = m, mean_F2 = hmean(g$F2), median_F2 = hmedian(g$F2),
+             mean_BA = hmean(g$BA), median_BA = hmedian(g$BA),
              stringsAsFactors = FALSE) }))
 a17b <- a17b[order(-a17b$mean_F2), ]
 hdr("supplement: T2 oracle-regime aggregate (competitors re-thresholded, incumbents NOT)")
@@ -336,8 +215,8 @@ mk10 <- main[main$method == "MutualKNN-k10" & main$regime == "T1", ]
 mk0  <- main[main$method == "MutualKNN-m0", ]
 mkt <- do.call(rbind, lapply(ORDER, function(ds) data.frame(
   dataset = ds, kstar = mk$k[mk$dataset == ds],
-  mF2 = r3(mk$F2[mk$dataset == ds]),   mBA = r3(mk$BA[mk$dataset == ds]),
-  k10 = r3(mk10$F2[mk10$dataset == ds]), m0 = r3(mk0$F2[mk0$dataset == ds]),
+  mF2 = h3(mk$F2[mk$dataset == ds]),   mBA = h3(mk$BA[mk$dataset == ds]),
+  k10 = h3(mk10$F2[mk10$dataset == ds]), m0 = h3(mk0$F2[mk0$dataset == ds]),
   sF2 = inc(ds, "SUN-MCCD", "F2"), sBA = inc(ds, "SUN-MCCD", "BA"),
   uF2 = inc(ds, "UN-MCCD",  "F2"), uBA = inc(ds, "UN-MCCD",  "BA"),
   stringsAsFactors = FALSE)))
@@ -350,25 +229,22 @@ cat(sprintf("%%   SUN-MCCD F2 ahead on %d of 16, BA ahead on %d of 16\n",
 cat(sprintf("%%   UN-MCCD F2 ahead on %d of 16; mutual-kNN ahead on %d; tied %d\n",
             sum(mkt$uF2 > mkt$mF2), sum(mkt$mF2 > mkt$uF2), sum(mkt$uF2 == mkt$mF2)))
 cat(sprintf("%%   mean F2: oracle-k %.3f, k=10 %.3f, m_i=0 %.3f, SUN %.3f, UN %.3f\n",
-            r3(mean(mkt$mF2)), r3(mean(mkt$k10)), r3(mean(mkt$m0)),
-            r3(mean(mkt$sF2)), r3(mean(mkt$uF2))))
+            hmean(mkt$mF2), hmean(mkt$k10), hmean(mkt$m0),
+            hmean(mkt$sF2), hmean(mkt$uF2)))
 cat(sprintf("%%   mean BA: oracle-k %.3f, SUN %.3f, UN %.3f\n",
-            r3(mean(mkt$mBA)), r3(mean(mkt$sBA)), r3(mean(mkt$uBA))))
+            hmean(mkt$mBA), hmean(mkt$sBA), hmean(mkt$uBA)))
 sn   <- main[main$method == "SNN"     & main$regime == "T1", ]
 sn10 <- main[main$method == "SNN-k10" & main$regime == "T1", ]
 cat(sprintf("%%   SNN mean F2: oracle-k %.3f, fixed k=10 %.3f\n",
-            r3(mean(r3(sn$F2[match(ORDER, sn$dataset)]))),
-            r3(mean(r3(sn10$F2[match(ORDER, sn10$dataset)])))))   # 82 rounds per cell first
+            hmean(h3(sn$F2[match(ORDER, sn$dataset)])),
+            hmean(h3(sn10$F2[match(ORDER, sn10$dataset)]))))   # 82 rounds per cell first
 
 # ===========================================================================
 # 8. supplement: threshold-free native variants
 # ===========================================================================
 hdr("supplement: threshold-free native variants (no contamination argument)")
-nat <- do.call(rbind, lapply(c("HDBSCAN-noise", "OPTICS-noise", "MutualKNN-m0"),
-  function(m) { g <- main[main$method == m & main$regime == "native", ]
-    data.frame(method = m, mean_F2 = r3(mean(g$F2)), median_F2 = r3(median(g$F2)),
-               mean_BA = r3(mean(g$BA)), median_BA = r3(median(g$BA)),
-               stringsAsFactors = FALSE) }))
+nat <- E82$nat_agg   # unrounded per-data-set values averaged, then rounded half up
+stopifnot(setequal(nat$method, c("HDBSCAN-noise", "OPTICS-noise", "MutualKNN-m0")))
 nat <- nat[order(-nat$mean_F2), ]
 for (i in seq_len(nrow(nat)))
   cat(sprintf("  %-16s & %s & %s & %s & %s \\\\ \\hline\n", nat$method[i],
@@ -383,8 +259,8 @@ for (ds in ORDER) {
   d <- main[main$dataset == ds & main$method == "DIF"   & main$regime == "T1", ]
   l <- main[main$dataset == ds & main$method == "LUNAR" & main$regime == "T1", ]
   cat(sprintf("  %-12s & %s & %s & %s & %s & %s & %s & %s & %s \\\\ \\hline\n", ds,
-      f3(r3(d$F2)), sd4(d$sd_F2), f3(r3(d$BA)), sd4(d$sd_BA),
-      f3(r3(l$F2)), sd4(l$sd_F2), f3(r3(l$BA)), sd4(l$sd_BA)))
+      f3(h3(d$F2)), sd4(d$sd_F2), f3(h3(d$BA)), sd4(d$sd_BA),
+      f3(h3(l$F2)), sd4(l$sd_F2), f3(h3(l$BA)), sd4(l$sd_BA)))
 }
 for (m in c("DIF", "LUNAR")) {
   h <- main[main$method == m & main$regime == "T1", ]
@@ -405,8 +281,8 @@ cat(sprintf("%%   SU-MCCD F2 ahead of GLOSH on %d of 16; GLOSH ahead on %d; tied
 cat(sprintf("%%   SUN-MCCD F2 ahead of GLOSH on %d of 16; GLOSH ahead on %d; tied %d\n",
             sum(sn2 > gl), sum(gl > sn2), sum(sn2 == gl)))
 cat(sprintf("%%   mean F2: GLOSH %.3f, OPTICS %.3f, SU-MCCD %.3f, SUN-MCCD %.3f\n",
-            r3(mean(gl)), r3(mean(sapply(ORDER, function(ds) wp4v(ds, "OPTICS", "F2")))),
-            r3(mean(su)), r3(mean(sn2))))
+            hmean(gl), hmean(sapply(ORDER, function(ds) wp4v(ds, "OPTICS", "F2"))),
+            hmean(su), hmean(sn2)))
 
 # ===========================================================================
 # 2026-09-26: label-free k for mutual-kNN and SNN (round(sqrt(n)), ODIN's rule)
@@ -418,7 +294,7 @@ for (m in c("MutualKNN-oracle", "SNN-oracle")) {
   g <- main[main$method == m & main$regime == "T1", ]; g <- g[match(ORDER, g$dataset), ]
   f2 <- sapply(ORDER, function(ds) wp4v(ds, m, "F2")); ba <- sapply(ORDER, function(ds) wp4v(ds, m, "BA"))
   cat(sprintf("  %-18s & %s & %s & %s & %s \\\\ \\hline\n", m,
-              f3(mean(f2)), f3(median(f2)), f3(mean(ba)), f3(median(ba))))
+              f3(hmean(f2)), f3(hmedian(f2)), f3(hmean(ba)), f3(hmedian(ba))))
 }
 hdr("supplement: mutual-kNN at k = round(sqrt(n)) and at the label-chosen k, vs SUN-MCCD and UN-MCCD, T1")
 for (ds in ORDER) {
@@ -437,11 +313,11 @@ for (m in c("MutualKNN", "MutualKNN-oracle")) for (p in c("SUN-MCCD", "UN-MCCD")
 }
 for (m in c("MutualKNN", "MutualKNN-oracle", "MutualKNN-k10", "SNN", "SNN-oracle", "SNN-k10")) {
   f2 <- sapply(ORDER, function(ds) wp4v(ds, m, "F2")); ba <- sapply(ORDER, function(ds) wp4v(ds, m, "BA"))
-  cat(sprintf("%%   %-17s mean F2 %s  mean BA %s\n", m, f3(mean(f2)), f3(mean(ba))))
+  cat(sprintf("%%   %-17s mean F2 %s  mean BA %s\n", m, f3(hmean(f2)), f3(hmean(ba))))
 }
 hdr("supplement: mutual-kNN m_i = 0 (native), sqrt rule and label-chosen k")
 for (m in c("MutualKNN-m0", "MutualKNN-m0-oracle")) {
   g <- main[main$method == m & main$regime == "native", ]
-  cat(sprintf("  %-20s & %s & %s & %s & %s \\\\ \\hline\n", m, f3(mean(r3(g$F2))), f3(median(r3(g$F2))),
-              f3(mean(r3(g$BA))), f3(median(r3(g$BA)))))
+  cat(sprintf("  %-20s & %s & %s & %s & %s \\\\ \\hline\n", m, f3(hmean(h3(g$F2))), f3(hmedian(h3(g$F2))),
+              f3(hmean(h3(g$BA))), f3(hmedian(h3(g$BA)))))
 }
