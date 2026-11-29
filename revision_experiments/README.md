@@ -131,12 +131,14 @@ Several committed result files were written with an output variable set:
 The RK-based and NND-based spatial-randomness tests read their critical
 values from Monte Carlo tables, `R/RK-test_quantile/RK-test-simul_<d>d_<level>%.RData`
 and `R/NN-test_quantile/NN-test-simul_<d>d_<level>%.RData`. No table is
-published for tr1: the RK tables are 100-700 MB each. The only tables in the
-repository are five NN tables committed for tr2, all at the 0.1% level:
-`NN-test-simul_166d_999%.RData`, `NN-test-simul_274d_999%.RData`,
-`NN-test-simul_400d_999%.RData`, and the spliced
-`NN-test-simul_166d_999%_n3062_spliced.RData` and
-`NN-test-simul_400d_999%_n3686_spliced.RData`.
+published for tr1: the RK tables are 100-700 MB each and stay out of the
+repository. The repository carries 54 NN tables: five committed for tr2,
+all at the 0.1% level (`NN-test-simul_166d_999%.RData`,
+`NN-test-simul_274d_999%.RData`, `NN-test-simul_400d_999%.RData`, and the
+spliced `NN-test-simul_166d_999%_n3062_spliced.RData` and
+`NN-test-simul_400d_999%_n3686_spliced.RData`), 19 more in
+`R/NN-test_quantile/` behind the TR3 results, and 30 in
+`results/tr3/alpha_tables/` (d = 2, 4, 5, 6, 7 and 9 at 80% to 99%).
 
 `R/ccds/quantile_table.R` (read its header) supplies a missing table:
 

@@ -256,9 +256,9 @@ so this is independent of the current working directory at invocation
 time.
 
 **Quantile tables**: the scripts read Monte Carlo quantile tables
-(`*.RData`) that are not in the repository (the RK ones are 100-700 MB
-each). A missing table is generated on the spot the first time a script
-needs it, and cached; see "Quantile tables" below.
+(`*.RData`). The NN tables are in the repository; the RK tables are not
+(they are 100-700 MB each). A missing table is generated on the spot the
+first time a script needs it, and cached; see "Quantile tables" below.
 
 ### Running an entire experiment family
 
@@ -286,8 +286,11 @@ Iterations, cores, seed and cache folder are set by environment
 variables listed under "Quantile tables" in `revision_experiments/README.md`,
 which also gives rough costs. The `*.R` scripts in `R/NN-test_quantile/`,
 `R/RK-test_quantile/` and the subfolders under `R/ccds/` are the original
-generator drivers. The only tables in the repository are five NN tables
-used by the Pattern Recognition revision (d = 166, 274 and 400, at 0.1%).
+generator drivers. The repository ships 54 NN tables and no RK tables:
+24 in `R/NN-test_quantile/` (the five Pattern Recognition revision tables
+at 0.1%, d = 166, 274 and 400, plus 19 behind the TR3 results) and 30 in
+`revision_experiments/results/tr3/alpha_tables/` (d = 2, 4, 5, 6, 7 and 9
+at 80% to 99%).
 
 ---
 
