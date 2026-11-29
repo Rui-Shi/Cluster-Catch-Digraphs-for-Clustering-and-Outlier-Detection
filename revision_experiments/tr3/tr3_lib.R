@@ -18,7 +18,8 @@
 # Provides
 #   tr3_sim_setting(), tr3_real_setting()   rows of the declared settings tables
 #   tr3_source_method(method, context)      load one method as its script did
-#   tr3_load_table(file)                    quantile table, generation off
+#   tr3_load_table(file)                    quantile table; a missing one stops the run
+#                                           unless CCD_QUANTILE_GENERATE=TRUE
 #   ccd_cluster(method, X, par)             the one interface to the three methods
 #   tr3_sim_data(s)                         the scripts' data, in their RNG order
 #   tr3_load_real(names)                    the real-data loader, patched in memory
@@ -29,12 +30,15 @@ TR3_DIR  <- file.path(TR3_ROOT, "revision_experiments", "tr3")
 TR3_RES  <- file.path(TR3_ROOT, "revision_experiments", "results", "tr3")
 TR3_METHODS <- c("UN-CCDs", "RK-CCDs", "KS-CCDs")
 
-# A missing or short quantile table must stop the run. Generating one on the
-# spot (R/ccds/quantile_table.R) reproduces published numbers only up to Monte
-# Carlo error. The environment variable is set before any makeCluster(), so
-# the PSOCK workers inherit it.
-Sys.setenv(CCD_QUANTILE_GENERATE = "FALSE")
-options(ccd.quantile.generate = FALSE)
+# A missing or short quantile table stops the run, unless the environment
+# variable CCD_QUANTILE_GENERATE is TRUE (or 1 or YES) when R starts: then the
+# table is generated on the spot at the data's size (R/ccds/quantile_table.R)
+# and cached. A generated table reproduces published numbers only up to Monte
+# Carlo error, and an RK table takes hours. The environment variable is set
+# before any makeCluster(), so the PSOCK workers inherit it.
+TR3_GENERATE <- toupper(Sys.getenv("CCD_QUANTILE_GENERATE", "FALSE")) %in% c("TRUE", "1", "YES")
+Sys.setenv(CCD_QUANTILE_GENERATE = if (TR3_GENERATE) "TRUE" else "FALSE")
+options(ccd.quantile.generate = TR3_GENERATE)
 
 # append_result() and has_result() from shared/harness.R. Sourcing the harness
 # itself would load the outlier-detection methods into .GlobalEnv, so only
@@ -137,7 +141,11 @@ tr3_load_table <- function(file) {
   variant <- if (startsWith(file, "RK-")) "RK" else if (startsWith(file, "NN-")) "NN" else
     stop("tr3_load_table(): not a quantile-table file name: ", file)
   path <- here::here(sprintf("R/%s-test_quantile/%s", variant, file))
-  if (!file.exists(path)) stop("tr3_load_table(): missing table (generation is off): ", path)
+  if (!file.exists(path) && !isTRUE(getOption("ccd.quantile.generate")))
+    stop("tr3_load_table(): missing table: ", path, ". Set CCD_QUANTILE_GENERATE=TRUE before starting R ",
+         "to generate it on the spot (results then match the paper only up to Monte Carlo error; ",
+         "an RK table takes hours).")
+  # a missing table becomes a placeholder (load_quantile_table()), filled at the data's size on first use
   e <- new.env()
   load_quantile_table(path, envir = e)
   simul <- get("simul", envir = e)
