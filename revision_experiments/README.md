@@ -273,8 +273,9 @@ The pinned PyOD 3.6.1 / torch 2.13.0+cpu Python environment, used by tr2's
   `probes/`, `wp4_data/`, `wp4_data2/`, `wp6_scores/`, and the console logs
   in `results/tr2/_logs/`.
 - `results/tr3/` -- tr3's result files, force-added as for tr1 (since
-  2026-11-03); the quantile tables in `results/tr3/alpha_tables/` are not
-  committed. What is committed and what was removed: `tr3/README.md`,
+  2026-11-03); of the 35 quantile tables in `results/tr3/alpha_tables/`,
+  the 30 behind the reported α sweep are committed (2026-11-29). What is
+  committed and what was removed: `tr3/README.md`,
   "Results".
 
 ## tr1/

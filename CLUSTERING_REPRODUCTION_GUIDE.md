@@ -170,7 +170,8 @@ The NN tables `2d_85%`, `3d_90%`, `4d_90%` and `20d_999%`, and the RK tables `2d
 
 ### 5.3 What is in this clone
 
-`*.RData` is ignored by git, so none of these files comes with a clone of the GitHub repository (the only tracked tables are five NN tables at d = 166, 274 and 400).
+`*.RData` is ignored by git, so a clone of the GitHub repository has only the force-added NN tables: five at d = 166, 274 and 400, and, since 2026-11-29, the 13 that the tr3 scripts load (`revision_experiments/tr3/settings_*.csv`) and the six more that the tr3 α sweep loads (`2d_80%`, `2d_90%`, `2d_95%`, `4d_80%`, `4d_85%`, `5d_90%`).
+No RK table comes with a clone.
 This clone holds every table file that exists in the TR1 (Neurocomputing) and TR2 (Pattern Recognition) working copies, apart from the four mislabelled ones in section 5.4:
 
 - `R/NN-test_quantile/`: 56 tables, 3 MB.

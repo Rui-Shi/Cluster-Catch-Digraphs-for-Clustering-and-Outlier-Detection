@@ -107,8 +107,10 @@ A rerun skips every finished cell; move a result file aside to recompute.
 `results/` is gitignored. As for tr1, the result files were force-added on 2026-11-03
 (90 files; 78 on `main` since the removals listed under "Status", `git ls-files revision_experiments/results/tr3`): the files of this table, the
 `*_done.csv` files (the readers keep only the cells listed there), `_before_alpha_adopt_20261023/`
-(read by `16_alpha_summary.R`) and the files the sections below cite as results. Not committed: the
-35 quantile tables in `alpha_tables/` (`*.RData`, written by `14_alpha_tables.R`). Removed from the
+(read by `16_alpha_summary.R`) and the files the sections below cite as results. Of the 35 quantile
+tables in `alpha_tables/` (`*.RData`, written by `14_alpha_tables.R`), the 30 that configs A, G and S
+of the α sweep used were force-added on 2026-11-29 (108 files in `results/tr3/` since then); the five
+d = 8 tables (config P only, or unused) stay local. Removed from the
 clone on 2026-11-03 (408 files, kept outside the repository): the console logs (`_logs/`,
 `descend_ptr_20261102/logs/`), the backup folders `_before_*` other than `_before_alpha_adopt_20261023/`,
 the part files (`real_alpha_parts/`, `real_baselines_fixed_<method>_run<n>[_params].csv`,
