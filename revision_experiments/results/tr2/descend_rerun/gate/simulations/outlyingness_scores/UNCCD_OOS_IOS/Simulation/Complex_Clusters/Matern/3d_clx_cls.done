@@ -1,0 +1,12 @@
+driver=simulations/outlyingness_scores/UNCCD_OOS_IOS/Simulation/Complex_Clusters/Matern/3d_clx_cls.R
+finished=2026-12-19 19:02:36
+blocks=2
+rows=2000
+reps=all
+tiebreak=code default (eq10)
+workers_tiebreak=eq10
+search_fp=e7d115c3cac4
+cores=22
+seeds=123,1234
+block1=OOS_scores;cutoff=4;smin=NA
+block2=IOS_scores;cutoff=4.5;smin=0.04

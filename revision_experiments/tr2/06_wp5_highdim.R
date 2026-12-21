@@ -1,6 +1,10 @@
 #!/usr/bin/env Rscript
 # revision_experiments/tr2/06_wp5_highdim.R
 #
+# RERUN 2026-12-19 (descend-index rerun): paths, caches and the radius search changed, see 30_paths.R.
+# All output goes to results/tr2/descend_rerun/ (a new folder); nothing under the old results/ paths is read or
+# written, and every UN-CCD score cache carries the fingerprint of the search that made it.
+#
 # WP5: high-dimensional real-data experiments (Task T5). Evaluates baseline
 # outlier detectors (LOF, DBSCAN, MST, ODIN, iForest) on all four new
 # high-dimensional real datasets, and the two UN-CCD outlyingness scores
@@ -117,11 +121,12 @@ Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1",
            OPENBLAS_NUM_THREADS = "1", NUMEXPR_NUM_THREADS = "1")
 
 source(here::here("revision_experiments/shared/harness.R"))
+source(here::here("revision_experiments/tr2/30_paths.R"))   # RERUN_DIR, RERUN_CACHE, RERUN_DATASETS
+assert_fixed_search()   # the shared descending search reads [j + 1]
 
-SHARED_DIR       <- here::here("revision_experiments/results")       # shared infra: not project-specific
-RESULTS_DIR      <- file.path(SHARED_DIR, "tr2")
-DATASETS_CSV_DIR <- file.path(SHARED_DIR, "datasets_csv")
-CACHE_DIR        <- file.path(SHARED_DIR, "scores_cache")
+RESULTS_DIR      <- RERUN_DIR        # new folder: the old results/tr2/wp5_highdim_*.csv are neither read nor written
+DATASETS_CSV_DIR <- RERUN_DATASETS
+CACHE_DIR        <- RERUN_CACHE      # new folder: no old score cache can be read
 RAW_CSV          <- file.path(RESULTS_DIR, "wp5_highdim_raw.csv")
 METRICS_CSV      <- file.path(RESULTS_DIR, "wp5_highdim_metrics.csv")
 dir.create(RESULTS_DIR, recursive = TRUE, showWarnings = FALSE)
@@ -276,6 +281,13 @@ process_one <- function(dataset, method, ds) {
   cp <- cache_path(dataset, method)
   from_cache <- file.exists(cp)
   wall <- NA_real_
+  if (from_cache && method %in% CCD_METHODS) {   # a UN-CCD score cache is used only if the same search made it
+    rec0 <- readRDS(cp)
+    if (is.null(rec0$search_fp) || !identical(rec0$search_fp, search_fingerprint())) {
+      cat(sprintf("  [%-10s] cache %s has no matching search fingerprint -- ignored, recomputing\n", method, basename(cp)))
+      from_cache <- FALSE
+    }
+  }
 
   if (from_cache) {
     rec <- readRDS(cp)
@@ -295,7 +307,8 @@ process_one <- function(dataset, method, ds) {
       return(invisible(NULL))
     }
     rec <- list(score = res$score, t_construct = res$t_construct, t_total = res$t_total,
-                t_wall = wall, dataset = dataset, method = method, n = ds$n, d = ds$d)
+                t_wall = wall, dataset = dataset, method = method, n = ds$n, d = ds$d,
+                search_fp = if (method %in% CCD_METHODS) search_fingerprint() else NA_character_)
   }
 
   prob <- score_problem(rec$score, ds$n, method)

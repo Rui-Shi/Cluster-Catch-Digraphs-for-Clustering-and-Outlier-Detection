@@ -1,6 +1,14 @@
 #!/usr/bin/env Rscript
 # revision_experiments/tr2/20_wp_collinearity.R
 #
+# RERUN 2026-12-19 (descend-index rerun; decision A of rerun_plan/DECISIONS.md). The private 20-worker copy of
+# nnccd.radi that used to sit in this file read the table entry rev(...)[j + 2] (the old descending-search index)
+# and clamped indices with pmin(); it is deleted. UNCCD-OOS/IOS now run the shared, fixed, single-core nnccd.radi
+# of R/ccds/UN_CCD.R, so the 'cores' argument below is accepted and ignored, and the remarks about the parallel
+# override and its timings in this header describe the superseded version. Output goes to
+# results/tr2/descend_rerun/ (a new folder, see 30_paths.R), not to the old results/tr2/ files. The RKCCD rows are
+# recomputed with the current code in the same checkpoint (they are not affected by the index bug).
+#
 # Ad hoc collinearity-sensitivity sweep, requested to back the manuscript's
 # claim that OOS/IOS are "empirically stable under the collinearity settings
 # tested" (currently unsupported -- no such experiment exists in the repo).
@@ -39,9 +47,8 @@
 #     cutoff (no multiplier sweep -- this is a stability check across rho,
 #     not a cutoff-sensitivity study).
 #
-# CLI:  Rscript "revision_experiments/tr2/20_wp_collinearity.R" <n_reps> <cores>
-#       defaults: n_reps = 20, cores = 20 (cores only affects the UNCCD
-#       parallel radius search; RKCCD is single-threaded and fast).
+# CLI:  Rscript "revision_experiments/tr2/20_wp_collinearity.R" <n_reps> [cores-ignored] [max_seconds]
+#       defaults: n_reps = 20. cores is ignored (the UN-CCD radius search is single-core).
 #
 # Checkpointing: rows appended per (rho, rep) to
 # results/tr2/wp_collinearity_raw.csv; a (rho, rep) with all 4 method rows
@@ -60,16 +67,17 @@ stopifnot(!is.na(N_REPS), N_REPS >= 1, !is.na(CORES), CORES >= 1)
 
 suppressPackageStartupMessages({
   library(here)
-  library(parallel)
 })
 
 Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1",
            OPENBLAS_NUM_THREADS = "1", NUMEXPR_NUM_THREADS = "1")
 
 source(here::here("revision_experiments/shared/harness.R"))
+source(here::here("revision_experiments/tr2/30_paths.R"))
+assert_fixed_search()   # the shared descending search reads [j + 1]
 
 REPO_ROOT <- here::here()
-RESULTS_DIR <- file.path(REPO_ROOT, "revision_experiments/results/tr2")
+RESULTS_DIR <- RERUN_DIR   # new folder; the tracked results/tr2/wp_collinearity_agg.csv is neither read nor written
 dir.create(RESULTS_DIR, recursive = TRUE, showWarnings = FALSE)
 RAW_CSV <- file.path(RESULTS_DIR, "wp_collinearity_raw.csv")
 AGG_CSV <- file.path(RESULTS_DIR, "wp_collinearity_agg.csv")
@@ -100,74 +108,12 @@ RHOS <- c(0, 0.3, 0.5, 0.7, 0.9)
 OS_METHODS <- c("RKCCD-OOS", "RKCCD-IOS", "UNCCD-OOS", "UNCCD-IOS")
 UNCCD_METHODS <- c("UNCCD-OOS", "UNCCD-IOS")
 
-cat(sprintf("20_wp_collinearity.R: n_reps=%d, cores=%d, rhos=%s\n",
-            N_REPS, CORES, paste(RHOS, collapse = ",")))
+cat(sprintf("20_wp_collinearity.R: n_reps=%d, (cores=%d ignored), rhos=%s; UN-CCD search fingerprint %s\n",
+            N_REPS, CORES, paste(RHOS, collapse = ","), search_fingerprint()))
 
 # ---------------------------------------------------------------------------
-# Parallel nnccd.radi override (ported verbatim from 04_wp4_runtime.R;
-# UNCCD-OOS/IOS only. RKCCD is untouched and stays single-threaded.)
+# Radius search: the shared nnccd.radi of R/ccds/UN_CCD.R (no private copy; see the note at the top).
 # ---------------------------------------------------------------------------
-PAR_RADI_CORES <- CORES
-
-nnccd.radi <- function(dx, quantile = "lower", method = "ascend", low.num, quant,
-                       simul = NULL, niter, scores = F) {
-  ddx <- as.matrix(dist(dx))
-  n <- nrow(dx)
-  d <- ncol(dx)
-
-  if (quantile != "lower") stop("parallel nnccd.radi: only quantile='lower' supported (as used by all callers)")
-
-  if (!is.null(simul)) {
-    avg_len <- length(simul$average)
-    med_len <- length(simul$median)
-    NN.envelop <- list(
-      average = simul$average[pmin(1:n, avg_len)],
-      median  = simul$median[pmin(1:n, med_len)]
-    )
-  } else {
-    NN.envelop <- NNDest.simpois.lower.quant(n, d, quant, niter)
-  }
-
-  radi_one <- function(i) {
-    R_i <- 0
-    if (method == "ascend") {
-      o.d <- order(ddx[i, ])
-      for (j in low.num:n) {
-        r <- ddx[i, o.d[j]]
-        NN.dist.obs <- NNDest.dist.f(ddx[o.d[2:j], o.d[2:j]], r)
-        lower.bound.ave <- NN.envelop$average[j - 1]
-        lower.bound.med <- NN.envelop$median[j - 1]
-        if (NN.dist.obs$averge < lower.bound.ave | NN.dist.obs$median < lower.bound.med) {
-          if (j == low.num) R_i <- 0
-          else R_i <- ddx[i, o.d[j - 1]]
-          break
-        }
-      }
-    }
-    if (method == "descend") {
-      o.d <- order(ddx[i, ], decreasing = T)
-      for (j in 1:(n - low.num)) {
-        r <- ddx[i, o.d[j]]
-        NN.dist.obs <- NNDest.dist.f(ddx[o.d[j:(n - 1)], o.d[j:(n - 1)]], r)
-        lower.bound.ave <- rev(NN.envelop$average)[j + 2]
-        lower.bound.med <- rev(NN.envelop$median)[j + 2]
-        if (NN.dist.obs$averge > lower.bound.ave & NN.dist.obs$median > lower.bound.med) {
-          R_i <- r
-          break
-        }
-      }
-    }
-    if (scores && R_i == 0) R_i <- sort(ddx[i, ])[2]
-    R_i
-  }
-
-  cl <- makeCluster(PAR_RADI_CORES)
-  on.exit(stopCluster(cl), add = TRUE)
-  clusterExport(cl, c("ddx", "n", "low.num", "method", "scores", "NN.envelop", "NNDest.dist.f"),
-                envir = environment())
-  R <- unname(parSapplyLB(cl, 1:n, radi_one))
-  return(list(R = R, KS = NULL))
-}
 
 # ---------------------------------------------------------------------------
 # Calibrated cutoffs (gaussian setting, d=10), read live from Threshold.R,

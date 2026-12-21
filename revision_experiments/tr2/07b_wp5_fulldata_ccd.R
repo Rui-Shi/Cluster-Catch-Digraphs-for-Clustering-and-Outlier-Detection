@@ -1,49 +1,50 @@
-# 07b_wp5_fulldata_ccd.R -- FULL-data Musk/Speech UNCCD via parallel radius
-# search + spliced exact-n quantile tables.
+# 07b_wp5_fulldata_ccd.R -- FULL-data Musk/Speech UNCCD with the spliced exact-n quantile tables.
 #
-# WHY: 07_wp5_subsample_ccd.R ran n=1000 subsamples because the tables ended
-# at n=1000. The spliced tables (01g, FINDINGS "Design upgrade 2026-07-17")
-# extend them to n=3062 (Musk) / n=3686 (Speech). Serial construction at
-# those n was forecast at 37-65+ h/method; this runner removes that wall by
-# (a) parallelizing nnccd.radi's per-point radius loop (deterministic,
-# independent across points -- identical arithmetic, distributed), and
-# (b) memoizing nnccd_clustering_quantile so OOS and IOS share ONE
-# construction per process (the wrappers otherwise rebuild the digraph).
+# RERUN 2026-12-19 (descend-index rerun; decision A of rerun_plan/DECISIONS.md). This file used to carry a private
+# 20-worker copy of nnccd.radi that read the table entry rev(...)[j + 2] (the old descending-search index), clamped
+# table indices with pmin(), and cached radii in results/scores_cache/radi_chunks/ under a key without a code
+# version. All of that is deleted. The scores now come from the shared, fixed, single-core nnccd.radi of
+# R/ccds/UN_CCD.R (table entry [j + 1], O(n^3) with sorted neighbour lists). The radius search of one data set
+# took 376 s (Musk) and 686 s (Speech) on one core in the 2026-11-04 benchmark (REPORT_rerun_assessment).
 #
-# CORRECTNESS: the parallel override reproduces harness.R's clamped
-# nnccd.radi VERBATIM per point (ascend + descend + scores-mode zero-radius
-# fallback). `validate` mode proves it: radii and OOS scores must be
-# IDENTICAL (bitwise) to the serial path on Arrhythmia (452x274).
+# What is kept: the spliced tables (n = 3062 for Musk, 3686 for Speech: no clamp is needed because the table
+# length equals n), the memoised construction (OOS and IOS share ONE construction per process), the threshold
+# and the metrics (REAL_DATA_THRESHOLDS, evaluate()).
+#
+# What is new: a radius RECORDER (not a search). It forwards every call to the shared nnccd.radi and keeps the
+# radii it returns; after the OOS score the radii are saved to
+#   results/tr2/descend_rerun/scores_cache/radi_fixed/<Musk|Speech>_radii.rds
+# together with the fingerprint of the search code. 16_speech_ios_clusters.R and 19_musk_geometry_audit.R read
+# exactly this file and stop if it is missing or its fingerprint differs; they never look at the old radi_chunks.
+#
+# Output goes to results/tr2/descend_rerun/ only (30_paths.R): wp5_fulldata_raw.csv (a NEW file, columns as
+# before, cores = 1), scores_cache/<Dataset>_full_<method>.rds. Rows are appended once, after both scores are
+# done, and a data set with OK rows is not run again.
 #
 # MODES (PowerShell; Rscript under Bash segfaults):
-#   Rscript "revision_experiments/tr2/07b_wp5_fulldata_ccd.R" validate [cores]
-#   Rscript "revision_experiments/tr2/07b_wp5_fulldata_ccd.R" run <musk|speech> [cores]
-#
-# run appends per-(dataset,method) rows to results/wp5_fulldata_raw.csv,
-# caches scores to results/scores_cache/<Dataset>_full_<method>.rds, prints
-# "DONE run <dataset>" / "ERROR ..." terminal lines. Threshold + metrics
-# identical to 06/07 (REAL_DATA_THRESHOLDS, evaluate()).
+#   Rscript "revision_experiments/tr2/07b_wp5_fulldata_ccd.R" validate
+#   Rscript "revision_experiments/tr2/07b_wp5_fulldata_ccd.R" run <musk|speech>
+# (a trailing [cores] argument is accepted and ignored). Prints "DONE run <dataset>" / "ERROR ..." lines.
 
-suppressPackageStartupMessages({ library(parallel); library(here) })
+suppressPackageStartupMessages({ library(here) })
 
 args  <- commandArgs(trailingOnly = TRUE)
 MODE  <- if (length(args) >= 1) args[[1]] else stop("mode required: validate | run")
-CORES <- {
-  ci <- suppressWarnings(as.integer(args[[length(args)]]))
-  if (!is.na(ci)) ci else 20L
-}
+CORES <- 1L   # the shared radius search is single-core; a [cores] argument is ignored
 
 Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1",
            OPENBLAS_NUM_THREADS = "1", NUMEXPR_NUM_THREADS = "1")
 
 source(here::here("revision_experiments/shared/harness.R"))
+source(here::here("revision_experiments/tr2/30_paths.R"))   # RERUN_DIR, RERUN_CACHE, RERUN_DATASETS
+assert_fixed_search()
 
-SHARED_DIR       <- here::here("revision_experiments/results")       # shared infra: not project-specific
-RESULTS_DIR      <- file.path(SHARED_DIR, "tr2")
-DATASETS_CSV_DIR <- file.path(SHARED_DIR, "datasets_csv")
-CACHE_DIR        <- file.path(SHARED_DIR, "scores_cache")
+RESULTS_DIR      <- RERUN_DIR                     # NEW folder; the tracked results/tr2/wp5_fulldata_raw.csv is not touched
+DATASETS_CSV_DIR <- RERUN_DATASETS
+CACHE_DIR        <- RERUN_CACHE                   # NEW folder, empty at the start: no old score or radius cache can be read
+RADI_DIR         <- file.path(CACHE_DIR, "radi_fixed")
 RAW_CSV          <- file.path(RESULTS_DIR, "wp5_fulldata_raw.csv")
-dir.create(RESULTS_DIR, recursive = TRUE, showWarnings = FALSE)
+dir.create(RADI_DIR, recursive = TRUE, showWarnings = FALSE)
 
 FULL_SPECS <- list(
   musk   = list(csv = "Musk",   d = 166, nmax = 3062,
@@ -53,102 +54,26 @@ FULL_SPECS <- list(
 )
 
 # ---------------------------------------------------------------------------
-# (a) Parallel nnccd.radi override. Arithmetic per point is VERBATIM from
-# harness.R's clamped serial version (which itself only added the pmin index
-# clamp to the UN_CCD.R original). Serial version kept for validate mode.
+# (a) Radius recorder. NOT a search: every call is forwarded unchanged to the shared nnccd.radi of
+# R/ccds/UN_CCD.R (the fixed descending search); the radii it returns are kept in .radi_log so that run mode
+# can save them for 16 and 19.
 # ---------------------------------------------------------------------------
-nnccd.radi.serial <- nnccd.radi
-
-PAR_RADI_CORES <- CORES   # read by the override below
-
-nnccd.radi <- function(dx, quantile = "lower", method = "ascend", low.num, quant,
-                       simul = NULL, niter, scores = F) {
-  ddx <- as.matrix(dist(dx))
-  n <- nrow(dx)
-  d <- ncol(dx)
-
-  if (quantile != "lower") stop("parallel nnccd.radi: only quantile='lower' supported (as used by all callers)")
-
-  if (!is.null(simul)) {
-    avg_len <- length(simul$average)
-    med_len <- length(simul$median)
-    NN.envelop <- list(
-      average = simul$average[pmin(1:n, avg_len)],
-      median  = simul$median[pmin(1:n, med_len)]
-    )
-  } else {
-    NN.envelop <- NNDest.simpois.lower.quant(n, d, quant, niter)
-  }
-
-  radi_one <- function(i) {
-    R_i <- 0
-    if (method == "ascend") {
-      o.d <- order(ddx[i, ])
-      for (j in low.num:n) {
-        r <- ddx[i, o.d[j]]
-        NN.dist.obs <- NNDest.dist.f(ddx[o.d[2:j], o.d[2:j]], r)
-        lower.bound.ave <- NN.envelop$average[j - 1]
-        lower.bound.med <- NN.envelop$median[j - 1]
-        if (NN.dist.obs$averge < lower.bound.ave | NN.dist.obs$median < lower.bound.med) {
-          if (j == low.num) R_i <- 0
-          else R_i <- ddx[i, o.d[j - 1]]
-          break
-        }
-      }
-    }
-    if (method == "descend") {
-      o.d <- order(ddx[i, ], decreasing = T)
-      for (j in 1:(n - low.num)) {
-        r <- ddx[i, o.d[j]]
-        NN.dist.obs <- NNDest.dist.f(ddx[o.d[j:(n - 1)], o.d[j:(n - 1)]], r)
-        lower.bound.ave <- rev(NN.envelop$average)[j + 2]
-        lower.bound.med <- rev(NN.envelop$median)[j + 2]
-        if (NN.dist.obs$averge > lower.bound.ave & NN.dist.obs$median > lower.bound.med) {
-          R_i <- r
-          break
-        }
-      }
-    }
-    if (scores && R_i == 0) R_i <- sort(ddx[i, ])[2]   # zero-radius fallback (scores mode only)
-    R_i
-  }
-
-  # Chunked with per-chunk disk checkpoints: the 2026-07-19 Windows-Update
-  # reboot killed a 13-h all-or-nothing search. Chunks make an interruption
-  # cost at most one chunk and give live progress in the log. Values are
-  # bit-exact vs the unchunked call: radi_one per point is unchanged and
-  # parSapplyLB preserves input order within each chunk.
-  fp  <- gsub("[^0-9a-zA-Z]", "", sprintf("%.10e", sum(ddx)))  # data fingerprint
-  key <- sprintf("radi_n%d_d%d_%s_low%d_sc%d_%s", n, d, method, low.num,
-                 as.integer(isTRUE(scores)), fp)
-  chunk_dir <- file.path(CACHE_DIR, "radi_chunks")
-  dir.create(chunk_dir, showWarnings = FALSE, recursive = TRUE)
-  chunks <- split(1:n, ceiling((1:n) / 200))
-
-  cl <- makeCluster(PAR_RADI_CORES)
-  on.exit(stopCluster(cl), add = TRUE)
-  clusterExport(cl, c("ddx", "n", "low.num", "method", "scores", "NN.envelop", "NNDest.dist.f"),
-                envir = environment())
-  t0 <- Sys.time()
-  R <- numeric(n)
-  for (ci in seq_along(chunks)) {
-    idx <- chunks[[ci]]
-    cf  <- file.path(chunk_dir, sprintf("%s_c%03d.rds", key, ci))
-    if (file.exists(cf)) {
-      R[idx] <- readRDS(cf)
-      cat(sprintf("  [radi] chunk %d/%d reused from checkpoint\n", ci, length(chunks)))
-    } else {
-      R[idx] <- unname(parSapplyLB(cl, idx, radi_one))  # unname: parSapplyLB attaches
-                                                        # names; serial is unnamed and
-                                                        # identical() checks attributes
-      saveRDS(R[idx], cf)
-      cat(sprintf("  [radi] chunk %d/%d done, elapsed %.1f min\n", ci, length(chunks),
-                  as.numeric(difftime(Sys.time(), t0, units = "mins"))))
-    }
-  }
-  cat(sprintf("  [parallel radi] n=%d cores=%d wall=%.1f s\n", n, PAR_RADI_CORES,
-              as.numeric(difftime(Sys.time(), t0, units = "secs"))))
-  return(list(R = R, KS = NULL))
+nnccd.radi.shared <- nnccd.radi
+.radi_log <- new.env()
+nnccd.radi <- function(...) {
+  t0  <- Sys.time()
+  out <- nnccd.radi.shared(...)
+  mc  <- match.call(nnccd.radi.shared, sys.call())     # the call, arguments matched by name
+  pf  <- parent.frame()
+  .radi_log$last <- list(
+    R = out$R, n = length(out$R),
+    method  = if (is.null(mc$method)) "ascend" else eval(mc$method, pf),
+    low.num = eval(mc$low.num, pf),
+    scores  = !is.null(mc$scores) && isTRUE(eval(mc$scores, pf)),
+    seconds = as.numeric(difftime(Sys.time(), t0, units = "secs")))
+  cat(sprintf("  [radi] shared nnccd.radi: n=%d method=%s wall=%.1f s (single core)\n",
+              length(out$R), .radi_log$last$method, .radi_log$last$seconds))
+  out
 }
 
 # ---------------------------------------------------------------------------
@@ -194,50 +119,53 @@ append_row <- function(row) append_result(RAW_CSV, row)
 
 # ---------------------------------------------------------------------------
 if (MODE == "validate") {
-  cat(sprintf("=== 07b validate === Arrhythmia serial-vs-parallel, cores=%d\n", CORES))
-  ds <- load_csv("Arrhythmia")
-  tab <- get_simul("NN", ds$d, nn_quant_label_paper_UN(ds$d))
-  dir <- if (ds$d <= 5) "ascend" else "descend"
-
-  cat("serial radii...\n"); t0 <- Sys.time()
-  Rs <- nnccd.radi.serial(ds$X, quantile = "lower", method = dir, low.num = 3,
-                          quant = tab$quant, simul = tab$simul, niter = 1000, scores = TRUE)
-  cat(sprintf("  serial wall %.1f s\n", as.numeric(difftime(Sys.time(), t0, units = "secs"))))
-
-  cat("parallel radii...\n")
-  Rp <- nnccd.radi(ds$X, quantile = "lower", method = dir, low.num = 3,
-                   quant = tab$quant, simul = tab$simul, niter = 1000, scores = TRUE)
-
-  ok_r <- identical(Rs$R, unname(Rp$R)) || identical(unname(Rs$R), unname(Rp$R))
-  cat(sprintf("[%s] radii identical (n=%d)\n", if (ok_r) "PASS" else "FAIL", ds$n))
-
-  cat("full OOS score via parallel construction...\n")
-  sc_p <- NNCCD_OOS(datax = ds$X, simul = tab$simul, method = dir, d = ds$d)
-  cat("full OOS score via serial construction...\n")
-  .graph_cache <- new.env()                      # drop memo so serial path recomputes
-  nnccd.radi <- nnccd.radi.serial                # temporarily restore serial
-  sc_s <- NNCCD_OOS(datax = ds$X, simul = tab$simul, method = dir, d = ds$d)
-  ok_s <- identical(sc_s, sc_p)
-  cat(sprintf("[%s] OOS scores identical\n", if (ok_s) "PASS" else "FAIL"))
-
-  if (ok_r && ok_s) cat("VALIDATE PASS\n") else { cat("VALIDATE FAIL\n"); quit(status = 1) }
+  # wiring check only (the radii of the shared search are checked against a brute-force reference by
+  # PLAN/work/code/check_search_reference.R, which is not part of the repository)
+  cat("=== 07b validate (wiring) ===\n")
+  assert_fixed_search()
+  ds  <- load_csv("Arrhythmia")
+  idx <- seq_len(120)                                       # a small sub-sample: seconds, not minutes
+  X   <- ds$X[idx, , drop = FALSE]
+  tab <- get_simul("NN", ds$d, nn_quant_label_paper_UN(ds$d), n = nrow(X))
+  Rd  <- nnccd.radi.shared(X, quantile = "lower", method = "descend", low.num = 3,
+                           quant = tab$quant, simul = tab$simul, niter = 1000, scores = TRUE)
+  Rr  <- nnccd.radi(X, quantile = "lower", method = "descend", low.num = 3,
+                    quant = tab$quant, simul = tab$simul, niter = 1000, scores = TRUE)
+  ok1 <- identical(Rd$R, Rr$R)
+  ok2 <- !is.null(.radi_log$last) && identical(.radi_log$last$R, Rd$R) && .radi_log$last$method == "descend"
+  ok3 <- all(is.finite(Rr$R)) && all(Rr$R > 0)
+  cat(sprintf("[%s] recorder returns the shared function's radii unchanged (n=%d, d=%d)\n", if (ok1) "PASS" else "FAIL", nrow(X), ds$d))
+  cat(sprintf("[%s] recorder kept them (method %s)\n", if (ok2) "PASS" else "FAIL", .radi_log$last$method))
+  cat(sprintf("[%s] radii finite and positive\n", if (ok3) "PASS" else "FAIL"))
+  cat(sprintf("search fingerprint %s; outputs go to %s\n", search_fingerprint(), RESULTS_DIR))
+  if (ok1 && ok2 && ok3) cat("VALIDATE PASS\n") else { cat("VALIDATE FAIL\n"); quit(status = 1) }
 
 } else if (MODE == "run") {
   spec_name <- args[[2]]
   spec <- FULL_SPECS[[spec_name]]
   stopifnot(!is.null(spec))
-  cat(sprintf("=== 07b run === %s full data, cores=%d\nStart: %s\n",
-              spec_name, CORES, format(Sys.time(), "%Y-%m-%d %H:%M:%S")))
+  ds_label <- paste0(spec$csv, "_full")
+  cat(sprintf("=== 07b run === %s full data, shared single-core search\nStart: %s\n",
+              spec_name, format(Sys.time(), "%Y-%m-%d %H:%M:%S")))
+  if (file.exists(RAW_CSV)) {
+    prev <- read.csv(RAW_CSV, stringsAsFactors = FALSE)
+    if (any(prev$dataset == ds_label & prev$status == "OK")) {
+      cat(sprintf("%s already has OK rows in %s -- nothing to do.\nDONE run %s\n", ds_label, RAW_CSV, spec_name))
+      quit(save = "no", status = 0)
+    }
+  }
 
   e <- new.env(); load(file.path(here::here("R/NN-test_quantile"), spec$spliced), envir = e)
   simul_spliced <- e$simul
-  stopifnot(length(simul_spliced$average) == spec$nmax)
+  stopifnot(length(simul_spliced$average) == spec$nmax, length(simul_spliced$median) == spec$nmax)
 
   ds <- load_csv(spec$csv)
-  stopifnot(ds$n == spec$nmax, ds$d == spec$d)
-  cat(sprintf("  loaded: n=%d, d=%d, n_outliers=%d (%.2f%%)\n",
-              ds$n, ds$d, ds$n_outliers, 100 * ds$n_outliers / ds$n))
+  stopifnot(ds$n == spec$nmax, ds$d == spec$d)           # table length == n: the shared search needs no clamp
+  cat(sprintf("  loaded: n=%d, d=%d, n_outliers=%d (%.2f%%); table entries %d\n",
+              ds$n, ds$d, ds$n_outliers, 100 * ds$n_outliers / ds$n, length(simul_spliced$average)))
   dir <- "descend"
+  fp  <- search_fingerprint()
+  rows <- list()
 
   for (m in c("UNCCD-OOS", "UNCCD-IOS")) {
     res <- tryCatch({
@@ -247,17 +175,28 @@ if (MODE == "validate") {
       wall <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
       prob <- score_problem(sc, ds$n, m)
       if (!is.null(prob)) stop(prob, call. = FALSE)
-      saveRDS(list(score = sc, dataset = paste0(spec$csv, "_full"), method = m,
-                   n = ds$n, d = ds$d, t_wall = wall),
+      if (m == "UNCCD-OOS") {                              # the construction ran here (IOS reuses it)
+        lg <- .radi_log$last
+        stopifnot(!is.null(lg), lg$n == ds$n, lg$method == dir, lg$low.num == 3, isTRUE(lg$scores),
+                  all(is.finite(lg$R)), all(lg$R > 0))
+        rf <- file.path(RADI_DIR, sprintf("%s_radii.rds", spec$csv)); tmp <- paste0(rf, ".tmp")
+        saveRDS(list(R = lg$R, dataset = spec$csv, n = ds$n, d = ds$d, method = dir, low.num = 3L, scores = TRUE,
+                     radi_seconds = lg$seconds, search_fp = fp,
+                     source = "shared nnccd.radi, R/ccds/UN_CCD.R (fixed descending search, table entry [j + 1])",
+                     saved = format(Sys.time(), "%Y-%m-%d %H:%M:%S")), tmp)
+        stopifnot(file.rename(tmp, rf))
+        cat(sprintf("  radii saved: %s (radius search %.1f s)\n", rf, lg$seconds))
+      }
+      saveRDS(list(score = sc, dataset = ds_label, method = m, n = ds$n, d = ds$d, t_wall = wall, search_fp = fp),
               file.path(CACHE_DIR, sprintf("%s_full_%s.rds", spec$csv, m)))
       thr <- REAL_DATA_THRESHOLDS[[m]]
       v <- evaluate(ds$Y, sc, thr)
-      append_row(list(dataset = paste0(spec$csv, "_full"), method = m, n = ds$n, d = ds$d,
+      rows[[length(rows) + 1]] <- list(dataset = ds_label, method = m, n = ds$n, d = ds$d,
                       n_outliers = ds$n_outliers, cores = CORES,
                       wall_seconds = round(wall, 2),
                       TPR = round(v[["TPR"]], 4), TNR = round(v[["TNR"]], 4),
                       BA = round(v[["BA"]], 4), F2 = round(v[["F2"]], 4),
-                      status = "OK", timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S")))
+                      status = "OK", timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S"))
       cat(sprintf("  OK %s TPR=%.3f TNR=%.3f BA=%.3f F2=%.3f wall=%.1fs\n",
                   m, v["TPR"], v["TNR"], v["BA"], v["F2"], wall))
       NULL
@@ -265,15 +204,17 @@ if (MODE == "validate") {
     if (!is.null(res)) {
       msg <- gsub("[\r\n]+", " ", conditionMessage(res))
       cat(sprintf("ERROR run %s %s: %s\n", spec_name, m, msg))
-      append_row(list(dataset = paste0(spec$csv, "_full"), method = m, n = ds$n, d = ds$d,
+      rows[[length(rows) + 1]] <- list(dataset = ds_label, method = m, n = ds$n, d = ds$d,
                       n_outliers = ds$n_outliers, cores = CORES, wall_seconds = NA,
                       TPR = NA, TNR = NA, BA = NA, F2 = NA,
                       status = paste0("ERROR: ", substr(msg, 1, 200)),
-                      timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S")))
+                      timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S"))
     }
   }
+  for (r in rows) append_row(r)                          # both rows at the end: no half-finished data set
+  if (any(vapply(rows, function(r) r$status != "OK", logical(1)))) { cat(sprintf("FAILED run %s\n", spec_name)); quit(save = "no", status = 1) }
   cat(sprintf("DONE run %s\n", spec_name))
 
 } else {
-  stop("Unknown mode. Use validate [cores] | run <musk|speech> [cores]")
+  stop("Unknown mode. Use validate | run <musk|speech>")
 }

@@ -1,0 +1,12 @@
+driver=simulations/outlyingness_scores/UNCCD_OOS_IOS/Simulation/Uniform/100d/100d_2cls_n1000_cont5%.R
+finished=2026-12-20 08:49:24
+blocks=2
+rows=2000
+reps=all
+tiebreak=code default (eq10)
+workers_tiebreak=eq10
+search_fp=e7d115c3cac4
+cores=24
+seeds=123,123
+block1=OOS_scores;cutoff=13;smin=NA
+block2=IOS_scores;cutoff=6;smin=NA

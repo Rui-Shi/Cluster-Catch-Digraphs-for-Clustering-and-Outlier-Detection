@@ -1,6 +1,14 @@
 #!/usr/bin/env Rscript
 # 19_musk_geometry_audit.R -- Ceyhan checklist item 8, Musk half.
 #
+# RERUN 2026-12-19 (descend-index rerun): paths, caches and the radius search changed, see 30_paths.R.
+# All output goes to results/tr2/descend_rerun/ (a new folder); nothing under the old results/ paths is read or
+# written, and every UN-CCD score cache carries the fingerprint of the search that made it.
+# The radii are read from results/tr2/descend_rerun/scores_cache/radi_fixed/Musk_radii.rds (07b, shared fixed
+# search); the script stops if the file is missing or its search fingerprint differs, and never looks at the old
+# radi_chunks. CLAIM below is what the SUBMITTED manuscript printed; after the rerun the 'match' column is
+# expected to say DIFFERS for the quantities that moved -- the table builder reads the 'recomputed' column.
+#
 # "Confirm the Speech/Musk diagnostics are produced by the same pipeline used in
 # the reported performance results, not a diagnostic variant."
 #
@@ -24,11 +32,13 @@ suppressPackageStartupMessages({ library(here) })
 Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1",
            OPENBLAS_NUM_THREADS = "1", NUMEXPR_NUM_THREADS = "1")
 source(here::here("revision_experiments/shared/harness.R"))
+source(here::here("revision_experiments/tr2/30_paths.R"))   # RERUN_DIR, RERUN_CACHE, RERUN_DATASETS
+assert_fixed_search()
 
-SHARED <- here::here("revision_experiments/results")
-CACHE  <- file.path(SHARED, "scores_cache")
-CSV    <- file.path(SHARED, "datasets_csv", "Musk.csv")
-OUT    <- file.path(SHARED, "tr2", "musk_geometry_audit.csv")
+CACHE     <- RERUN_CACHE
+RADI_FILE <- file.path(RERUN_CACHE, "radi_fixed", "Musk_radii.rds")
+CSV       <- file.path(RERUN_DATASETS, "Musk.csv")
+OUT       <- file.path(RERUN_DIR, "musk_geometry_audit.csv")
 
 # Manuscript Appendix D, transcribed 2026-08-22.
 CLAIM <- list(
@@ -54,10 +64,12 @@ n <- nrow(X)
 is_out <- (Y == 0)
 cat(sprintf("Musk: n=%d, d=%d, outliers=%d\n", n, d, sum(is_out)))
 
-files <- sort(list.files(file.path(CACHE, "radi_chunks"),
-                         pattern = "^radi_n3062_d166_descend_low3_sc1_", full.names = TRUE))
-cat(sprintf("reusing %d cached radius chunks from the reported run\n", length(files)))
-R <- unlist(lapply(files, readRDS), use.names = FALSE)
+if (!file.exists(RADI_FILE)) stop("radii file not found: ", RADI_FILE, " -- run 07b_wp5_fulldata_ccd.R run musk first")
+rr <- readRDS(RADI_FILE)
+stopifnot(identical(rr$search_fp, search_fingerprint()), rr$n == n, rr$d == d, identical(rr$method, "descend"),
+          rr$low.num == 3, isTRUE(rr$scores))
+R <- rr$R
+cat(sprintf("radii from %s (saved %s, search fingerprint %s)\n", basename(RADI_FILE), rr$saved, rr$search_fp))
 stopifnot(length(R) == n, all(is.finite(R)), all(R > 0))
 
 D <- as.matrix(dist(X))
@@ -93,6 +105,7 @@ got <- list(
 # ---- provenance: does the cached score come from THIS construction? ----------
 ios_cache <- readRDS(file.path(CACHE, "Musk_full_UNCCD-IOS.rds"))
 oos_cache <- readRDS(file.path(CACHE, "Musk_full_UNCCD-OOS.rds"))
+stopifnot(identical(ios_cache$search_fp, search_fingerprint()), identical(oos_cache$search_fp, search_fingerprint()))   # scores of the same search as the radii
 got$auc_ios <- rank_auc(Y, ios_cache$score)
 got$auc_oos <- rank_auc(Y, oos_cache$score)
 

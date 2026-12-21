@@ -268,12 +268,14 @@ The pinned PyOD 3.6.1 / torch 2.13.0+cpu Python environment, used by tr2's
   unpublished results. Both delete ignored files, which here means every
   uncommitted result, the `.venv`, and every quantile table (`*.RData` is
   ignored too).
-- `results/tr2/` -- tr2's result files. Only the ten tables behind the
-  published revision results are committed (force-added, as for tr1; listed
-  under "Published results" in the tr2 section below). Everything else a tr2
-  script writes stays local: raw per-replicate CSVs, diagnostics, `figures/`,
-  `probes/`, `wp4_data/`, `wp4_data2/`, `wp6_scores/`, and the console logs
-  in `results/tr2/_logs/`.
+- `results/tr2/` -- tr2's result files. The ten tables behind the published revision
+  results are committed (force-added, as for tr1; listed under "Published results" in
+  the tr2 section below). The 2026-12 descend-index rerun also commits 212 result files
+  under `results/tr2/descend_rerun/`; see `tr2/README.md` and the manuscript repo's
+  `rerun_plan/work/post_august_inventory.csv` for the authoritative inventory. Other
+  tr2 output stays local unless explicitly listed in that inventory: diagnostics,
+  `figures/`, `probes/`, `wp4_data/`, `wp4_data2/`, `wp6_scores/`, and console logs in
+  `results/tr2/_logs/`.
 - `results/tr3/` -- tr3's result files, force-added as for tr1 (since
   2026-11-03); of the 35 quantile tables in `results/tr3/alpha_tables/`,
   the 30 behind the reported α sweep are committed (2026-11-29). What is

@@ -1,6 +1,13 @@
 #!/usr/bin/env Rscript
 # revision_experiments/tr2/10_wp3_real.R
 #
+# RERUN 2026-12-19 (descend-index rerun): paths, caches and the radius search changed, see 30_paths.R.
+# All output goes to results/tr2/descend_rerun/ (a new folder); nothing under the old results/ paths is read or
+# written, and every UN-CCD score cache carries the fingerprint of the search that made it.
+# Only the Arrhythmia rows (cache from 06_wp5_highdim.R, descending search) depend on the index fix: WBC, Thyroid
+# and vowels are scored with the ascending search. Run with only=Arrhythmia to sweep just those rows (cache-only,
+# no scoring); the output is then wp3_sensitivity_real_Arrhythmia.csv in the rerun folder.
+#
 # WP3 threshold-sensitivity study, real-data part (Task T7 Phase A).
 # For each dataset x each of the 4 CCD-based OS methods: compute the score
 # vector ONCE via the harness METHOD_REGISTRY (the exact configuration whose
@@ -33,10 +40,14 @@
 # Run:  Rscript "revision_experiments/tr2/10_wp3_real.R"
 
 suppressMessages(source(here::here("revision_experiments/shared/harness.R")))
+source(here::here("revision_experiments/tr2/30_paths.R"))   # RERUN_DIR, RERUN_CACHE, RERUN_DATASETS
+assert_fixed_search()
+
+ONLY <- { a <- grep("^only=", commandArgs(trailingOnly = TRUE), value = TRUE); if (length(a)) strsplit(sub("^only=", "", a[1]), ",", fixed = TRUE)[[1]] else NULL }
 
 REPO_ROOT  <- here::here()
-CACHE_DIR  <- file.path(REPO_ROOT, "revision_experiments/results/scores_cache")
-OUT_CSV    <- file.path(REPO_ROOT, "revision_experiments/results/tr2/wp3_sensitivity_real.csv")
+CACHE_DIR  <- RERUN_CACHE            # new folder: no old score cache can be read
+OUT_CSV    <- file.path(RERUN_DIR, if (is.null(ONLY)) "wp3_sensitivity_real.csv" else sprintf("wp3_sensitivity_real_%s.csv", paste(ONLY, collapse = "_")))
 FULL_GRID  <- sort(unique(c(seq(1, 4, length.out = 17), 2)))  # 18 cutoffs incl. calibrated 2.0
 CALIBRATED <- 2  # manuscript: "The four OSs use a threshold of 2" (Section 4)
 OS_METHODS <- c("RKCCD-OOS", "RKCCD-IOS", "UNCCD-OOS", "UNCCD-IOS")
@@ -68,6 +79,11 @@ DATASETS <- list(
 )
 
 cache_path <- function(ds_key, method) file.path(CACHE_DIR, sprintf("%s_%s.rds", ds_key, method))
+if (!is.null(ONLY)) {
+  stopifnot(all(ONLY %in% names(DATASETS)))
+  DATASETS <- DATASETS[ONLY]
+  cat(sprintf("only=%s: sweeping %s\n", paste(ONLY, collapse = ","), paste(names(DATASETS), collapse = ", ")))
+}
 
 get_scores <- function(ds_key, ds_cfg) {
   # Returns list(per-method list(score, t_construct, t_total), Y, n, d)
@@ -95,6 +111,9 @@ get_scores <- function(ds_key, ds_cfg) {
     p <- cache_path(ds_key, m)
     if (file.exists(p)) {
       out[[m]] <- readRDS(p)
+      if (grepl("^UNCCD", m) && !ds_cfg$compute &&
+          (is.null(out[[m]]$search_fp) || !identical(out[[m]]$search_fp, search_fingerprint())))
+        stop(sprintf("[%s] %s: cache %s was not made by the current UN-CCD search (no matching search_fp); rerun 06_wp5_highdim.R", ds_cfg$label, m, basename(p)))
       cat(sprintf("[%s] %-10s loaded from cache (%s)\n", ds_cfg$label, m, basename(p)))
     } else if (!ds_cfg$compute) {
       # Cache-only dataset missing this particular method's cache (e.g.
@@ -122,8 +141,7 @@ get_scores <- function(ds_key, ds_cfg) {
   # own records store n but not Y -- for cache-only datasets we fall back to
   # the CSV export, which uses the same row ordering).
   if (is.null(Y)) {
-    csv_path <- file.path(REPO_ROOT, "revision_experiments/results/datasets_csv",
-                          paste0(ds_cfg$label, ".csv"))
+    csv_path <- file.path(RERUN_DATASETS, paste0(ds_cfg$label, ".csv"))
     stopifnot(file.exists(csv_path))
     df <- read.csv(csv_path)
     Y <- df$label

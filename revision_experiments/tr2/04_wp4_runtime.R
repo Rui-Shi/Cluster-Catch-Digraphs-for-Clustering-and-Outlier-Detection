@@ -1,6 +1,21 @@
 #!/usr/bin/env Rscript
 # revision_experiments/tr2/04_wp4_runtime.R
 #
+# RERUN 2026-12-19 (descend-index rerun; decision A of rerun_plan/DECISIONS.md).
+# The private parallel copy of nnccd.radi that used to sit in this file read the table entry rev(...)[j + 2]
+# (the old descending-search index) and clamped table indices with pmin(); it is deleted. UN-CCD is now timed
+# with the shared, fixed, SINGLE-CORE nnccd.radi of R/ccds/UN_CCD.R, as every other method is. Consequences:
+#   * the 22-worker statements further down (timing protocol, 'cores' argument, expected 40-50 min per
+#     rep at n = 2000) describe the superseded search and are kept only as history; the [cores] argument is
+#     accepted and ignored;
+#   * there is no index clamp: a quantile table shorter than n would give NA and an error after the search had
+#     started, so every cell's table length is checked against n before anything is timed (check_cell_tables);
+#   * all output goes to results/tr2/descend_rerun/wp4/ (30_paths.R), never to the old results/tr2/ files;
+#   * an optional argument methods=UNCCD-OOS,UNCCD-IOS times only those methods (WP4 re-times only UN-CCD;
+#     the other methods are not affected by the index bug);
+#   * run it alone: the timing is only comparable when no other job uses the machine (the queue runs one job
+#     at a time).
+#
 # WP4: wall-clock runtime / scalability experiments (task T4; reviewers R1 #2,
 # R2 5th comment). Times all 9 R methods from the harness registry on
 # synthetic Gaussian 2-cluster data (5% contamination) over two grids.
@@ -44,11 +59,11 @@
 #                    (wp4_runtime_micro_raw.csv / wp4_runtime_micro.csv) so
 #                    the production raw file stays clean. Unaffected by the
 #                    grid redesign.
-#   [cores] optional 3rd positional arg: core count for the UNCCD parallel
-#           radius search (PAR_RADI_CORES, default 22). Production runs pass
-#           22 explicitly; validation/smoke runs pass 4 so the 20-core
-#           full-data Musk/Speech chain (07b_wp5_fulldata_ccd.R) is not
-#           starved. Has NO effect on RKCCD or the five baselines.
+#   [cores] optional 3rd positional arg. IGNORED since the 2026-12-19 rerun: the UN-CCD radius search is the
+#           shared single-core nnccd.radi (kept so that old command lines still parse).
+#   [timeout] optional 4th positional arg: per-rep cap in seconds (default 7200).
+#   methods=A,B  optional named argument (anywhere after <mode>): time only these methods, e.g.
+#           methods=UNCCD-OOS,UNCCD-IOS. Without it all nine methods are timed.
 #
 # DESIGN NOTES (read before launching the full grid)
 #
@@ -90,12 +105,8 @@
 # OPENBLAS thread env vars pinned to 1; the registry's iForest entry is
 # replaced by a local single-threaded variant (isotree defaults to all
 # cores, which would break single-worker comparability -- same
-# hyperparameters, nthreads = 1). ONE exception to "no parallelism in the
-# timed path": UNCCD-OOS/UNCCD-IOS now use a 22-core parallel port of
-# nnccd.radi's per-point radius search (see "Parallel nnccd.radi override"
-# below) -- t_construct/t_total for UNCCD therefore measure PARALLEL wall
-# time, not single-worker time, an intentional, declared asymmetry vs the
-# other 7 methods (RKCCD and the 5 baselines remain single-threaded).
+# hyperparameters, nthreads = 1). There is no exception since the 2026-12-19 rerun: UNCCD-OOS/UNCCD-IOS call
+# the shared single-core nnccd.radi of R/ccds/UN_CCD.R, so every method is timed single-threaded.
 # Dataset generation and quantile-table loading are NOT timed. gc() runs
 # before each timed rep.
 #
@@ -164,31 +175,26 @@
 # MST uses cont = 0.05 (the datasets' true contamination); DBSCAN uses the
 # registry's oracle-contamination convention (needs Y).
 #
-# Parallel nnccd.radi override (UNCCD-OOS/UNCCD-IOS only): ported from
-# revision_experiments/tr2/07b_wp5_fulldata_ccd.R's validated parallel radius
-# search, WITHOUT its chunk-checkpoint disk cache -- that cache exists there
-# to survive interruptions on multi-hour full-data runs; reusing it HERE
-# would let a later rep silently replay an earlier rep's cached radii
-# instead of recomputing them, corrupting the very quantity being timed.
-# Every timed UNCCD rep below therefore calls the parallel search fresh,
-# start to finish, every time. Per-point arithmetic is byte-identical to
-# harness.R's clamped serial nnccd.radi (itself byte-identical to the
-# R/ccds/UN_CCD.R original except for a defensive pmin() index clamp); only
-# the loop-over-points is redistributed across PAR_RADI_CORES workers via
-# parallel::parSapplyLB, order-preserving. RKCCD's path is completely
-# untouched by this override (it never calls nnccd.radi).
+# No private nnccd.radi any more (2026-12-19): UNCCD-OOS/UNCCD-IOS use the shared function of
+# R/ccds/UN_CCD.R, which is the fixed descending search (table entry [j + 1]); assert_fixed_search() checks
+# that at start-up. RKCCD never calls nnccd.radi.
 
 suppressPackageStartupMessages({
   library(here)
-  library(parallel)   # makeCluster/parSapplyLB/clusterExport/stopCluster for the UNCCD override
 })
 
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 args <- commandArgs(trailingOnly = TRUE)
+WP4_METHODS <- NULL
+.mopt <- grep("^methods=", args, value = TRUE)
+if (length(.mopt)) {
+  WP4_METHODS <- strsplit(sub("^methods=", "", .mopt[1]), ",", fixed = TRUE)[[1]]
+  args <- setdiff(args, .mopt)
+}
 if (length(args) < 2) {
-  stop("Usage: Rscript \"revision_experiments/tr2/04_wp4_runtime.R\" <reps> <mode: all|r_only|cell=GRID:VALUE|micro> [cores]",
+  stop("Usage: Rscript \"revision_experiments/tr2/04_wp4_runtime.R\" <reps> <mode: all|r_only|cell=GRID:VALUE|micro> [cores-ignored] [timeout-sec] [methods=A,B]",
        call. = FALSE)
 }
 REPS <- as.integer(args[[1]])
@@ -206,106 +212,24 @@ TIMEOUT_SEC        <- {
 }
 CONSTRUCT_SKIP_SEC <- 5 * 60        # prior-rep threshold for skipping t_construct
 
-# Core count for the UNCCD parallel radius search (PAR_RADI_CORES below);
-# default 22 (production); pass a 3rd CLI arg to override (validation/smoke
-# runs use 4 so the concurrently-running 20-core full-data Musk/Speech chain
-# is not starved). No effect on RKCCD or the baselines.
-PAR_RADI_CORES <- {
-  ci <- if (length(args) >= 3) suppressWarnings(as.integer(args[[3]])) else NA_integer_
-  if (!is.na(ci) && ci >= 1) ci else 22L
-}
-
 # Pin math-library threading BEFORE any heavy computation (comparability;
 # R's own interpreter is single-threaded already).
 Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1",
            OPENBLAS_NUM_THREADS = "1", NUMEXPR_NUM_THREADS = "1")
 
 source(here::here("revision_experiments/shared/harness.R"))
+source(here::here("revision_experiments/tr2/30_paths.R"))
+assert_fixed_search()   # the shared descending search reads [j + 1]
 
-cat(sprintf("[config] PAR_RADI_CORES = %d (UNCCD parallel radius search; RKCCD/baselines untouched)\n",
-            PAR_RADI_CORES))
+cat(sprintf("[config] UN-CCD radius search: shared single-core nnccd.radi, fingerprint %s\n", search_fingerprint()))
 cat(sprintf("[config] REPS = %d | TIMEOUT_SEC = %.0f (%.1f h per-rep cap)\n",
             REPS, TIMEOUT_SEC, TIMEOUT_SEC / 3600))
 
 # ---------------------------------------------------------------------------
-# Parallel nnccd.radi override (UNCCD-OOS/UNCCD-IOS only)
-# ---------------------------------------------------------------------------
-# Ported from revision_experiments/tr2/07b_wp5_fulldata_ccd.R (read-only source;
-# NOT edited or sourced by this file -- the arithmetic below is a manual,
-# verbatim port). Per-point logic is byte-identical to harness.R's clamped
-# nnccd.radi (captured below as nnccd.radi.serial before being overridden);
-# the only change is distributing the 1:n loop across PAR_RADI_CORES workers
-# via parSapplyLB instead of a serial for loop. Deliberately WITHOUT 07b's
-# chunk-checkpoint disk cache (see header "Parallel nnccd.radi override"
-# note) -- every call here recomputes from scratch.
-nnccd.radi.serial <- nnccd.radi   # harness.R's clamped serial version; kept
-                                   # for the bit-exactness validation script
-                                   # (revision_experiments/tr2/04b_validate_parallel_radii.R)
+# Radius search: the shared nnccd.radi of R/ccds/UN_CCD.R, no private copy (see the note at the top).
 
-nnccd.radi <- function(dx, quantile = "lower", method = "ascend", low.num, quant,
-                       simul = NULL, niter, scores = F) {
-  ddx <- as.matrix(dist(dx))
-  n <- nrow(dx)
-  d <- ncol(dx)
-
-  if (quantile != "lower") stop("parallel nnccd.radi: only quantile='lower' supported (as used by all callers)")
-
-  if (!is.null(simul)) {
-    avg_len <- length(simul$average)
-    med_len <- length(simul$median)
-    NN.envelop <- list(
-      average = simul$average[pmin(1:n, avg_len)],
-      median  = simul$median[pmin(1:n, med_len)]
-    )
-  } else {
-    NN.envelop <- NNDest.simpois.lower.quant(n, d, quant, niter)
-  }
-
-  radi_one <- function(i) {
-    R_i <- 0
-    if (method == "ascend") {
-      o.d <- order(ddx[i, ])
-      for (j in low.num:n) {
-        r <- ddx[i, o.d[j]]
-        NN.dist.obs <- NNDest.dist.f(ddx[o.d[2:j], o.d[2:j]], r)
-        lower.bound.ave <- NN.envelop$average[j - 1]
-        lower.bound.med <- NN.envelop$median[j - 1]
-        if (NN.dist.obs$averge < lower.bound.ave | NN.dist.obs$median < lower.bound.med) {
-          if (j == low.num) R_i <- 0
-          else R_i <- ddx[i, o.d[j - 1]]
-          break
-        }
-      }
-    }
-    if (method == "descend") {
-      o.d <- order(ddx[i, ], decreasing = T)
-      for (j in 1:(n - low.num)) {
-        r <- ddx[i, o.d[j]]
-        NN.dist.obs <- NNDest.dist.f(ddx[o.d[j:(n - 1)], o.d[j:(n - 1)]], r)
-        lower.bound.ave <- rev(NN.envelop$average)[j + 2]
-        lower.bound.med <- rev(NN.envelop$median)[j + 2]
-        if (NN.dist.obs$averge > lower.bound.ave & NN.dist.obs$median > lower.bound.med) {
-          R_i <- r
-          break
-        }
-      }
-    }
-    if (scores && R_i == 0) R_i <- sort(ddx[i, ])[2]   # zero-radius fallback (scores mode only)
-    R_i
-  }
-
-  cl <- makeCluster(PAR_RADI_CORES)
-  on.exit(stopCluster(cl), add = TRUE)
-  clusterExport(cl, c("ddx", "n", "low.num", "method", "scores", "NN.envelop", "NNDest.dist.f"),
-                envir = environment())
-  # unname(): parSapplyLB attaches a names attribute to its result; the
-  # serial path returns an unnamed vector. identical() checks attributes, so
-  # this strip is required for bit-exactness (see 04b_validate_parallel_radii.R).
-  R <- unname(parSapplyLB(cl, 1:n, radi_one))
-  return(list(R = R, KS = NULL))
-}
-
-RESULTS_DIR <- here::here("revision_experiments/results/tr2")
+RESULTS_DIR <- file.path(RERUN_DIR, "wp4")      # new folder; the old results/tr2/ files are neither read nor written
+dir.create(RESULTS_DIR, recursive = TRUE, showWarnings = FALSE)
 DATA_DIR    <- file.path(RESULTS_DIR, "wp4_data2")   # NEW dir; see header "Dataset export" note
 dir.create(DATA_DIR, recursive = TRUE, showWarnings = FALSE)
 
@@ -338,6 +262,12 @@ CELLS_MICRO <- data.frame(
 METHOD_ORDER <- c("LOF", "DBSCAN", "MST", "ODIN", "iForest",
                   "RKCCD-OOS", "RKCCD-IOS", "UNCCD-OOS", "UNCCD-IOS")
 CCD_METHODS <- c("RKCCD-OOS", "RKCCD-IOS", "UNCCD-OOS", "UNCCD-IOS")
+if (!is.null(WP4_METHODS)) {
+  bad <- setdiff(WP4_METHODS, METHOD_ORDER)
+  if (length(bad)) stop("methods= has names that are not timed methods: ", paste(bad, collapse = ", "), call. = FALSE)
+  METHOD_ORDER <- METHOD_ORDER[METHOD_ORDER %in% WP4_METHODS]
+}
+cat(sprintf("[config] methods timed: %s\n", paste(METHOD_ORDER, collapse = ", ")))
 
 seed_for <- function(cell_index, rep) 1000L * rep + cell_index
 
@@ -480,7 +410,7 @@ iforest_1thread <- function(X, d, Y = NULL, seed = 1) {
 ccd_single_pass <- function(m, X, d) {
   X <- as.matrix(X)
   variant <- ccd_variant_for_method(m)
-  tab <- get_simul(variant, d, if (variant == "RK") rk_quant_label_paper(d) else nn_quant_label_paper_UN(d))   # table load NOT timed (matches registry)
+  tab <- get_simul(variant, d, if (variant == "RK") rk_quant_label_paper(d) else nn_quant_label_paper_UN(d), n = nrow(X))   # table load NOT timed (matches registry); stops if the table is shorter than n
   um <- unccd_dir_for_d(d)
   t0 <- Sys.time()
   score <- switch(m,
@@ -638,6 +568,28 @@ if (DO_EXPORT) {
     cat("[warn] r_only mode but some rep-1 exports are missing; run mode 'all' (or 'cell=') to create them for the PyOD script.\n")
   }
 }
+
+# The shared nnccd.radi has no index clamp: it reads simul$average[1:n], so a table with fewer than n entries
+# gives NA and an error. get_simul(n = ) would instead generate a longer table (switched off by 30_paths.R).
+# Print and check the length of the table of every UN-CCD cell before timing anything.
+check_cell_tables <- function(cells) {
+  ok <- TRUE
+  if (!any(METHOD_ORDER %in% c("UNCCD-OOS", "UNCCD-IOS"))) return(invisible(TRUE))
+  for (k in seq_len(nrow(cells))) {
+    d <- cells$d[k]; n <- cells$n[k]
+    if (!has_quant_table("NN", d)) next            # SKIPPED_NO_TABLE path below
+    lab <- nn_quant_label_paper_UN(d)
+    tab <- get_simul("NN", d, lab)                  # no n: only the extent is read here
+    ext <- min(length(tab$simul$average), length(tab$simul$median))
+    cat(sprintf("  [table] cell %s:%s n=%d d=%d  NN table %s (%s) has %d entries -> %s\n",
+                cells$grid[k], cells$cell_value[k], n, d, basename(tab$file), lab, ext,
+                if (ext >= n) "ok" else "TOO SHORT"))
+    if (ext < n) ok <- FALSE
+  }
+  if (!ok) stop("an NN quantile table has fewer entries than n for at least one cell (see [table] lines)", call. = FALSE)
+  invisible(TRUE)
+}
+check_cell_tables(CELLS)
 
 run_start <- Sys.time()
 

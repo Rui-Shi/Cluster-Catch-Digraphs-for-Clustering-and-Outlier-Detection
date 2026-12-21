@@ -19,7 +19,8 @@ suppressPackageStartupMessages({
   library(ggplot2)
 })
 
-RESULTS_DIR <- here::here("revision_experiments/results/tr2")
+source(here::here("revision_experiments/tr2/30_paths.R"))   # RERUN_DIR
+RESULTS_DIR <- RERUN_DIR   # reads the rerun's wp3_sensitivity_synthetic.csv, writes figures/ there
 FIG_DIR     <- file.path(RESULTS_DIR, "figures")
 SYNTH_CSV   <- file.path(RESULTS_DIR, "wp3_sensitivity_synthetic.csv")
 dir.create(FIG_DIR, recursive = TRUE, showWarnings = FALSE)

@@ -8,11 +8,11 @@
 # says WHAT happened, not WHY. This script recovers the cluster labels so the
 # manuscript can state the cause instead of the symptom.
 #
-# No new radius search: the 19 checkpoint chunks written by 07b during the
-# 31.4 h full-data run are reused verbatim (results/scores_cache/radi_chunks/,
-# key radi_n3686_d400_descend_low3_sc1_...). nnccd.radi is overridden to return
-# them, so the only work here is the dominating set, the silhouette sweep and
-# the per-cluster IOS -- minutes, not hours.
+# No new radius search: the radii are the ones 07b saved from the shared, fixed search
+# (results/tr2/descend_rerun/scores_cache/radi_fixed/Speech_radii.rds, written by 07b_wp5_fulldata_ccd.R). This
+# script stops if that file is missing or if its search fingerprint differs from the current one; it never reads
+# the old radi_chunks cache. nnccd.radi is replaced below by a STUB that returns those radii (it does no search),
+# so the only work here is the dominating set, the silhouette sweep and the per-cluster IOS -- minutes, not hours.
 #
 # Run (PowerShell; Rscript segfaults under Bash):
 #   Rscript "revision_experiments/tr2/16_speech_ios_clusters.R"
@@ -21,11 +21,12 @@ suppressPackageStartupMessages({ library(here) })
 Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1",
            OPENBLAS_NUM_THREADS = "1", NUMEXPR_NUM_THREADS = "1")
 source(here::here("revision_experiments/shared/harness.R"))
+source(here::here("revision_experiments/tr2/30_paths.R"))   # RERUN_DIR, RERUN_CACHE, RERUN_DATASETS
+assert_fixed_search()
 
-SHARED    <- here::here("revision_experiments/results")
-CHUNK_DIR <- file.path(SHARED, "scores_cache", "radi_chunks")
-CSV       <- file.path(SHARED, "datasets_csv", "Speech.csv")
-OUT       <- file.path(SHARED, "tr2", "speech_ios_clusters.csv")
+RADI_FILE <- file.path(RERUN_CACHE, "radi_fixed", "Speech_radii.rds")
+CSV       <- file.path(RERUN_DATASETS, "Speech.csv")
+OUT       <- file.path(RERUN_DIR, "speech_ios_clusters.csv")
 
 df <- read.csv(CSV)
 stopifnot(colnames(df)[ncol(df)] == "label")
@@ -35,12 +36,14 @@ Y <- df[[ncol(df)]]
 n <- nrow(X)
 cat(sprintf("Speech: n=%d, d=%d, outliers=%d\n", n, d, sum(Y == 0)))
 
-# --- radii from the cached chunks -------------------------------------------
-files <- sort(list.files(CHUNK_DIR, pattern = "^radi_n3686_d400_descend_low3_sc1_.*[.]rds$",
-                         full.names = TRUE))
-cat(sprintf("reusing %d radius chunks\n", length(files)))
-R_cached <- unlist(lapply(files, readRDS), use.names = FALSE)
+# --- radii saved by 07b from the shared fixed search ---------------------------
+if (!file.exists(RADI_FILE)) stop("radii file not found: ", RADI_FILE, " -- run 07b_wp5_fulldata_ccd.R run speech first")
+rr <- readRDS(RADI_FILE)
+stopifnot(identical(rr$search_fp, search_fingerprint()), rr$n == n, rr$d == d, identical(rr$method, "descend"),
+          rr$low.num == 3, isTRUE(rr$scores))
+R_cached <- rr$R
 stopifnot(length(R_cached) == n, all(is.finite(R_cached)), all(R_cached > 0))
+cat(sprintf("radii from %s (saved %s, search fingerprint %s)\n", basename(RADI_FILE), rr$saved, rr$search_fp))
 
 nnccd.radi <- function(dx, quantile = "lower", method = "ascend", low.num, quant,
                        simul = NULL, niter, scores = FALSE) {

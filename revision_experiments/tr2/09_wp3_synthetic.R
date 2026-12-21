@@ -1,6 +1,10 @@
 #!/usr/bin/env Rscript
 # revision_experiments/tr2/09_wp3_synthetic.R
 #
+# RERUN 2026-12-19 (descend-index rerun): paths, caches and the radius search changed, see 30_paths.R.
+# All output goes to results/tr2/descend_rerun/ (a new folder); nothing under the old results/ paths is read or
+# written, and every UN-CCD score cache carries the fingerprint of the search that made it.
+#
 # WP3 threshold-sensitivity study, synthetic part (Task T7 Phase A).
 # Reviewers (R1 #3, R2 3rd comment) find the score-cutoff calibration "too
 # empirical"; this script quantifies how BA and F2 respond to perturbing the
@@ -55,6 +59,8 @@ CORES  <- if (length(args) >= 2) as.integer(args[2]) else 20L
 stopifnot(!is.na(N_REPS), N_REPS >= 1, !is.na(CORES), CORES >= 1)
 
 suppressMessages(source(here::here("revision_experiments/shared/harness.R")))
+source(here::here("revision_experiments/tr2/30_paths.R"))   # RERUN_DIR
+assert_fixed_search()   # the shared descending search reads [j + 1]
 # Uni.Gau_cls (Matern/Thomas random-cluster generator) + the `ratio` vector
 # it is parameterized with, exactly as sourced by the original clx_cls scripts.
 source(here::here("R/general_functions/Uni-Gau_cls.R"))
@@ -67,8 +73,8 @@ suppressPackageStartupMessages({
 })
 
 REPO_ROOT <- here::here()
-RAW_CSV <- file.path(REPO_ROOT, "revision_experiments/results/tr2/wp3_synthetic_raw.csv")
-AGG_CSV <- file.path(REPO_ROOT, "revision_experiments/results/tr2/wp3_sensitivity_synthetic.csv")
+RAW_CSV <- file.path(RERUN_DIR, "wp3_synthetic_raw.csv")           # new folder: the tracked results/tr2/ files are not touched
+AGG_CSV <- file.path(RERUN_DIR, "wp3_sensitivity_synthetic.csv")
 
 D <- 10L
 D_INDEX <- 4L  # d=10 -> index 4 (vectors ordered d = 2,3,5,10,20,50,100)
@@ -324,6 +330,7 @@ clusterExport(cl, "REPO_ROOT")
 invisible(clusterEvalQ(cl, {
   setwd(REPO_ROOT)
   suppressMessages(source(file.path(REPO_ROOT, "revision_experiments/shared/harness.R")))
+  source(file.path(REPO_ROOT, "revision_experiments/tr2/30_paths.R")); assert_fixed_search()
   source(file.path(REPO_ROOT, "R/general_functions/Uni-Gau_cls.R"))
   source(file.path(REPO_ROOT, "R/general_functions/ratio1.R"))
   RK_TAB <- get_simul("RK", 10, rk_quant_label_paper(10))

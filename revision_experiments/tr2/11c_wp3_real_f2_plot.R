@@ -17,6 +17,10 @@
 # WP3 material reads the same.
 #
 # Run:  Rscript "revision_experiments/tr2/11c_wp3_real_f2_plot.R"
+#
+# TR2_REAL_CSV and TR2_FIG_DIR override the input CSV and the output folder. The corrected Figure S3
+# (2026-12-19) was drawn with TR2_REAL_CSV = rerun_plan/work/manuscript2/sens_real_corrected.csv (the real-data
+# sweep with the ascending search and the corrected count) and TR2_FIG_DIR = rerun_plan/work/fig_s3.
 
 suppressPackageStartupMessages({
   library(here)
@@ -24,8 +28,8 @@ suppressPackageStartupMessages({
 })
 
 RESULTS_DIR <- here::here("revision_experiments/results/tr2")
-FIG_DIR     <- file.path(RESULTS_DIR, "figures")
-REAL_CSV    <- file.path(RESULTS_DIR, "wp3_sensitivity_real.csv")
+FIG_DIR     <- Sys.getenv("TR2_FIG_DIR", unset = file.path(RESULTS_DIR, "figures"))
+REAL_CSV    <- Sys.getenv("TR2_REAL_CSV", unset = file.path(RESULTS_DIR, "wp3_sensitivity_real.csv"))
 dir.create(FIG_DIR, recursive = TRUE, showWarnings = FALSE)
 
 OS_METHODS <- c("RKCCD-OOS", "RKCCD-IOS", "UNCCD-OOS", "UNCCD-IOS")
